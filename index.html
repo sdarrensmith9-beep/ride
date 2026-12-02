@@ -94,6 +94,7 @@
     <button id="btnTrainer" class="primary"><span class="dot"></span><span>Connect KICKR</span></button>
     <button id="btnHr"><span class="dot"></span><span>Connect HR strap</span></button>
   </div>
+  <button id="btnAll" style="min-height:40px;font-size:13px;color:var(--ink-2)">KICKR not in the list? Show every device</button>
 
   <div class="tiles">
     <div class="tile t-pow"><div class="lbl">Power · 3 s</div><div><span class="val" id="pow">–</span><span class="unit">W</span></div><div class="sub" id="powSub">instant – W</div></div>
@@ -235,32 +236,42 @@
 
   // ---- Trainer ----
   let cp = null, haveControl = false;
-  async function connectTrainer() {
+  // Each Bluetooth step gets a time limit, so a step that hangs shows up in the log instead of nothing.
+  function step(label, p, ms = 12000) {
+    log(`${label}…`);
+    return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error(`no answer after ${ms / 1000} s`), { name: 'Timeout' })), ms))])
+      .then(v => { log(`${label}: OK`); return v; });
+  }
+  async function connectTrainer(showAll) {
     try {
-      log('Asking for the trainer (pick your KICKR in the list)…');
-      const dev = await navigator.bluetooth.requestDevice({
-        filters: [{ services: [FTMS] }, { services: [CPS] }, { namePrefix: 'KICKR' }],
-        optionalServices: [FTMS, CPS, 0x180a]
-      });
+      log(showAll ? 'Listing every Bluetooth device nearby (look for the KICKR)…' : 'Asking for the trainer (pick your KICKR in the list)…');
+      const opts = showAll
+        ? { acceptAllDevices: true, optionalServices: [FTMS, CPS, 0x180a] }
+        : { filters: [{ services: [FTMS] }, { services: [CPS] }, { namePrefix: 'KICKR' }, { namePrefix: 'Wahoo' }], optionalServices: [FTMS, CPS, 0x180a] };
+      const dev = await navigator.bluetooth.requestDevice(opts);
       log(`Picked: ${dev.name || '(no name)'}`);
+      const gatt0 = await step('Connecting to the trainer', dev.gatt.connect());
+      try {
+        const svcs = await step('Reading its services', gatt0.getPrimaryServices(), 8000);
+        log('Services: ' + svcs.map(s => s.uuid.slice(4, 8)).join(', ') + '  (1826 = trainer control, 1818 = power)');
+      } catch (e) { log(`Couldn't list services (${e.name}: ${e.message}). Carrying on.`); }
       dev.addEventListener('gattserverdisconnected', () => {
         log('Trainer disconnected.'); $('btnTrainer').classList.remove('on'); $('btnTrainer').classList.add('primary');
         $('btnTrainer').lastElementChild.textContent = 'Reconnect KICKR'; cp = null; haveControl = false; ergButtons(false);
       });
-      const gatt = await dev.gatt.connect();
-      log('Connected. Looking for the trainer services…');
+      const gatt = gatt0;
       let ftms = null;
-      try { ftms = await gatt.getPrimaryService(FTMS); log('Found FTMS (standard trainer control): ERG should work.'); }
-      catch (e) { log(`No FTMS service (${e.name}). Data only, no ERG.`); }
+      try { ftms = await step('Finding trainer control (FTMS)', gatt.getPrimaryService(FTMS), 8000); log('ERG should work.'); }
+      catch (e) { log(`No FTMS service (${e.name}). Trying power only, no ERG.`); }
       if (ftms) {
-        const data = await ftms.getCharacteristic(BIKE_DATA);
+        const data = await step('Opening power data', ftms.getCharacteristic(BIKE_DATA), 8000);
         data.addEventListener('characteristicvaluechanged', ev => {
           const d = parseBikeData(ev.target.value);
           if (d.power != null) setPower(d.power);
           if (d.cad != null) setCad(d.cad, 'from KICKR');
           if (d.hr) setHr(d.hr, 'via KICKR');
         });
-        await data.startNotifications(); log('Receiving power and cadence from the KICKR.');
+        await step('Starting the power feed', data.startNotifications(), 8000); log('Receiving power and cadence from the KICKR.');
         try {
           cp = await ftms.getCharacteristic(FTMS_CP);
           cp.addEventListener('characteristicvaluechanged', ev => onCpResponse(ev.target.value));
@@ -273,8 +284,8 @@
           await st.startNotifications();
         } catch { /* optional */ }
       } else {
-        const cps = await gatt.getPrimaryService(CPS);
-        const m = await cps.getCharacteristic(CP_MEAS);
+        const cps = await step('Finding the power service', gatt.getPrimaryService(CPS), 8000);
+        const m = await step('Opening power data', cps.getCharacteristic(CP_MEAS), 8000);
         m.addEventListener('characteristicvaluechanged', ev => {
           const d = parseCpMeas(ev.target.value);
           setPower(d.power); if (d.cad) setCad(d.cad, 'from crank'); else if (d.cad === null) setCad(0, 'not pedalling');
@@ -343,7 +354,8 @@
     } catch (e) { log(`HR strap: ${e.name}: ${e.message}`); }
   }
 
-  $('btnTrainer').addEventListener('click', connectTrainer);
+  $('btnTrainer').addEventListener('click', () => connectTrainer(false));
+  $('btnAll').addEventListener('click', () => connectTrainer(true));
   $('btnHr').addEventListener('click', connectHr);
 })();
 </script>
