@@ -245,10 +245,22 @@
   async function connectTrainer(showAll) {
     try {
       log(showAll ? 'Listing every Bluetooth device nearby (look for the KICKR)…' : 'Asking for the trainer (pick your KICKR in the list)…');
-      const opts = showAll
-        ? { acceptAllDevices: true, optionalServices: [FTMS, CPS, 0x180a] }
-        : { filters: [{ services: [FTMS] }, { services: [CPS] }, { namePrefix: 'KICKR' }, { namePrefix: 'Wahoo' }], optionalServices: [FTMS, CPS, 0x180a] };
-      const dev = await navigator.bluetooth.requestDevice(opts);
+      // Simplest searches first (the same shape as the HR strap's, which works in Bluefy). If Bluefy rejects
+      // a search outright (not "cancelled"), the next one is tried.
+      const tries = showAll
+        ? [{ acceptAllDevices: true, optionalServices: [FTMS, CPS] }]
+        : [{ filters: [{ services: [CPS] }], optionalServices: [FTMS] },
+           { filters: [{ services: [FTMS] }], optionalServices: [CPS] },
+           { acceptAllDevices: true, optionalServices: [FTMS, CPS] }];
+      let dev = null;
+      for (let k = 0; k < tries.length && !dev; k++) {
+        try { log(`Search ${k + 1} of ${tries.length}…`); dev = await navigator.bluetooth.requestDevice(tries[k]); }
+        catch (e) {
+          log(`Search ${k + 1}: ${e.name}: ${e.message}`);
+          if (e.name === 'NotFoundError' && /cancel/i.test(e.message)) throw e;   // the rider closed the list
+          if (k === tries.length - 1) throw e;
+        }
+      }
       log(`Picked: ${dev.name || '(no name)'}`);
       const gatt0 = await step('Connecting to the trainer', dev.gatt.connect());
       try {
@@ -354,6 +366,7 @@
     } catch (e) { log(`HR strap: ${e.name}: ${e.message}`); }
   }
 
+  log('Page version: 2 Dec, simple KICKR search');
   $('btnTrainer').addEventListener('click', () => connectTrainer(false));
   $('btnAll').addEventListener('click', () => connectTrainer(true));
   $('btnHr').addEventListener('click', connectHr);
