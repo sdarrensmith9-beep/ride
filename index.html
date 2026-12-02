@@ -87,6 +87,20 @@
   .n .l { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .n .v { font: 700 clamp(30px, 9vw, 64px)/1 var(--num); font-variant-numeric: tabular-nums; }
   .n .v small { font: 500 14px var(--num); color: var(--muted); margin-left: 3px; }
+  /* In-zone indicator: outline + gauge (band = target range, white tick = you) + one-line instruction */
+  .n { transition: box-shadow .25s, background-color .25s; }
+  .n .g { position: relative; height: 8px; background: var(--surface-2); border-radius: 4px; margin-top: 6px; }
+  .n .g .band { position: absolute; top: 0; bottom: 0; background: rgba(182, 227, 76, .4); border-radius: 4px; }
+  .n .g .mk { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; background: #fff; border-radius: 2px; transition: left .4s; }
+  .n .st { font: 600 11px/1.2 var(--text); letter-spacing: .06em; text-transform: uppercase; margin-top: 4px; color: var(--muted); min-height: 1.2em; }
+  .n.in { box-shadow: inset 0 0 0 3px var(--accent); background-color: #1c2414; }
+  .n.in .st { color: var(--accent); }
+  .n.lo { box-shadow: inset 0 0 0 3px var(--warning); }
+  .n.lo .st { color: var(--warning); }
+  .n.hi { box-shadow: inset 0 0 0 3px var(--cad); }
+  .n.hi .st { color: var(--cad); }
+  .hud .chip.c2 { top: calc(44px + env(safe-area-inset-top, 0px)); }
+  .hud .chip.c2:empty { display: none; }
   .n.p .v { color: var(--accent); }
   .n.tg .v { color: var(--ink-2); }
   .n.h .v { color: var(--hr); }
@@ -181,14 +195,15 @@
     <div class="hud">
       <div class="score"><span id="score">0</span><small id="mult">x1</small></div>
       <div class="chip" id="chip">READY</div>
+      <div class="chip c2" id="chip2"></div>
       <div class="banner" id="banner"></div>
     </div>
   </div>
   <div class="nums">
-    <div class="n p"><div class="l">Power 3 s</div><div class="v" id="rP">–<small>W</small></div></div>
+    <div class="n p" id="tP"><div class="l">Power 3 s</div><div class="v" id="rP">–<small>W</small></div><div class="g"><i class="band" id="gPb"></i><i class="mk" id="gPm"></i></div><div class="st" id="sP"></div></div>
     <div class="n tg"><div class="l">Target</div><div class="v" id="rT">–<small>W</small></div></div>
     <div class="n h"><div class="l">Heart rate</div><div class="v" id="rH">–</div></div>
-    <div class="n c"><div class="l">Cadence</div><div class="v" id="rC">–</div></div>
+    <div class="n c" id="tC"><div class="l" id="lC">Cadence</div><div class="v" id="rC">–</div><div class="g"><i class="band" id="gCb"></i><i class="mk" id="gCm"></i></div><div class="st" id="sC"></div></div>
   </div>
   <div class="blk">
     <div class="name" id="bName">Warm-up</div>
@@ -229,7 +244,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 2 Dec v1';
+  const VERSION = 'Ride app 2 Dec v2 (zone indicators)';
 
   // ---------- small helpers ----------
   const store = {
@@ -381,8 +396,8 @@
   // A workout is a list of blocks: { s: seconds, from, to: fraction of FTP or null (ERG off), label, rpm }
   const BUILTIN = [
     { id: 'test10', name: 'App test, 10 min', when: 'Try the app', blocks: [
-      { s: 180, from: .45, to: .6, label: 'Warm-up' }, { s: 60, from: .75, to: .75, label: 'Push 1/2' }, { s: 60, from: .55, to: .55, label: 'Easy 1/2' },
-      { s: 60, from: .75, to: .75, label: 'Push 2/2' }, { s: 60, from: .55, to: .55, label: 'Easy 2/2' }, { s: 180, from: .55, to: .45, label: 'Cool-down' }] },
+      { s: 180, from: .45, to: .6, label: 'Warm-up', rpm: [85, 95] }, { s: 60, from: .75, to: .75, label: 'Push 1/2', rpm: [90, 100] }, { s: 60, from: .55, to: .55, label: 'Easy 1/2', rpm: [80, 90] },
+      { s: 60, from: .75, to: .75, label: 'Push 2/2', rpm: [90, 100] }, { s: 60, from: .55, to: .55, label: 'Easy 2/2', rpm: [80, 90] }, { s: 180, from: .55, to: .45, label: 'Cool-down' }] },
     { id: 'free', name: 'Free ride (ERG off)', when: 'No plan: you set the effort', open: true, blocks: [{ s: 4 * 3600, from: null, to: null, label: 'Free ride' }] }
   ];
   function fromDoc(doc) {
@@ -547,7 +562,33 @@
       const toNext = b.t0 + b.s - R.t;
       $('banner').textContent = toNext <= 10 ? `NEXT ${nb.label.toUpperCase()}${nb.from != null ? ' ' + Math.round(nb.from * FTP * R.scale) + 'W' : ''} IN ${toNext}` : '';
     }
+    // ---- In-zone indicators (power and cadence) ----
+    const live = R.startedAt && !R.paused && !R.autoPaused;
+    R.cadS = R.cadS == null ? C : R.cadS * .6 + C * .4;   // smooth cadence a little so it doesn't flicker
+    $('rC').textContent = Math.round(R.cadS) || '–';
+    const tol = tgt ? Math.max(6, tgt * .05) : 0;
+    zone('P', live && tgt ? P : null, tgt ? tgt - tol : null, tgt ? tgt + tol : null, tgt ? tgt * .6 : 0, tgt ? tgt * 1.4 : 1,
+      ['Low · push a bit', 'In zone', 'High · ease off'], tgt ? '' : 'Free ride');
+    const rpm = b.rpm && b.rpm[0] ? [b.rpm[0], b.rpm[1] && b.rpm[1] > b.rpm[0] ? b.rpm[1] : b.rpm[0] + 5] : null;
+    $('lC').textContent = rpm ? `Cadence · ${rpm[0]}–${rpm[1]}` : 'Cadence';
+    zone('C', live && rpm ? Math.round(R.cadS) : null, rpm ? rpm[0] : null, rpm ? rpm[1] : null, 50, 120,
+      ['Low · spin faster', 'In zone', 'High · spin slower'], rpm ? '' : 'No cadence target');
+    const c2 = $('chip2');
+    if (live && rpm) { const c = R.cadS; c2.className = 'chip c2 ' + (c < rpm[0] ? 'low' : c > rpm[1] ? 'high' : 'hit'); c2.textContent = c < rpm[0] ? 'SPIN UP' : c > rpm[1] ? 'SPIN DOWN' : 'RPM OK'; }
+    else c2.textContent = '';
     drawProfile();
+  }
+  // One indicator: tile outline (in / low / high), the target band on the gauge, the white tick for you, an instruction.
+  function zone(k, val, lo, hi, min, max, words, idle) {
+    const tile = $('t' + k), band = $(`g${k}b`), mk = $(`g${k}m`), st = $('s' + k);
+    const pct = v => Math.max(0, Math.min(100, (v - min) / (max - min) * 100));
+    if (lo == null) { band.style.width = '0'; mk.style.display = 'none'; tile.classList.remove('in', 'lo', 'hi'); st.textContent = idle; return; }
+    band.style.left = pct(lo) + '%'; band.style.width = (pct(hi) - pct(lo)) + '%';
+    if (val == null) { mk.style.display = 'none'; tile.classList.remove('in', 'lo', 'hi'); st.textContent = `Target ${Math.round(lo)}–${Math.round(hi)}`; return; }
+    mk.style.display = ''; mk.style.left = pct(val) + '%';
+    const s = val < lo ? 'lo' : val > hi ? 'hi' : 'in';
+    tile.classList.remove('in', 'lo', 'hi'); tile.classList.add(s);
+    st.textContent = s === 'lo' ? words[0] : s === 'hi' ? words[2] : words[1];
   }
   function finishRide() {
     if (!R || R.done) return;
