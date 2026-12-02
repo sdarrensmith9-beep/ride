@@ -95,6 +95,7 @@
     <button id="btnHr"><span class="dot"></span><span>Connect HR strap</span></button>
   </div>
   <button id="btnAll" style="min-height:40px;font-size:13px;color:var(--ink-2)">KICKR not in the list? Show every device</button>
+  <div id="last" style="font-size:16px;font-weight:600;color:var(--warning);min-height:1.4em" aria-live="polite"></div>
 
   <div class="tiles">
     <div class="tile t-pow"><div class="lbl">Power · 3 s</div><div><span class="val" id="pow">–</span><span class="unit">W</span></div><div class="sub" id="powSub">instant – W</div></div>
@@ -130,6 +131,7 @@
     const s = ((performance.now() - t0) / 1000).toFixed(1).padStart(6);
     logEl.textContent += `${s}s  ${msg}\n`;
     logEl.scrollTop = logEl.scrollHeight;
+    const lastEl = document.getElementById('last'); if (lastEl) lastEl.textContent = 'Latest: ' + msg.slice(0, 140);
     queueSend();
   }
 
@@ -243,18 +245,25 @@
       .then(v => { log(`${label}: OK`); return v; });
   }
   async function connectTrainer(showAll) {
+    log('Connect KICKR tapped.');
     try {
       log(showAll ? 'Listing every Bluetooth device nearby (look for the KICKR)…' : 'Asking for the trainer (pick your KICKR in the list)…');
       // Simplest searches first (the same shape as the HR strap's, which works in Bluefy). If Bluefy rejects
       // a search outright (not "cancelled"), the next one is tried.
+      // Same shape as the HR strap's request (one service, nothing else), which Bluefy handles. If a search shows
+      // no list for 25 s, the next one is tried.
       const tries = showAll
-        ? [{ acceptAllDevices: true, optionalServices: [FTMS, CPS] }]
-        : [{ filters: [{ services: [CPS] }], optionalServices: [FTMS] },
-           { filters: [{ services: [FTMS] }], optionalServices: [CPS] },
-           { acceptAllDevices: true, optionalServices: [FTMS, CPS] }];
+        ? [{ acceptAllDevices: true }]
+        : [{ filters: [{ services: [FTMS] }] },
+           { filters: [{ services: [CPS] }] },
+           { filters: [{ namePrefix: 'KICKR' }] }];
       let dev = null;
       for (let k = 0; k < tries.length && !dev; k++) {
-        try { log(`Search ${k + 1} of ${tries.length}…`); dev = await navigator.bluetooth.requestDevice(tries[k]); }
+        try {
+          log(`Search ${k + 1} of ${tries.length}: ${JSON.stringify(tries[k])}…`);
+          dev = await Promise.race([navigator.bluetooth.requestDevice(tries[k]),
+            new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('no list after 25 s'), { name: 'Timeout' })), 25000))]);
+        }
         catch (e) {
           log(`Search ${k + 1}: ${e.name}: ${e.message}`);
           if (e.name === 'NotFoundError' && /cancel/i.test(e.message)) throw e;   // the rider closed the list
@@ -366,7 +375,7 @@
     } catch (e) { log(`HR strap: ${e.name}: ${e.message}`); }
   }
 
-  log('Page version: 2 Dec, simple KICKR search');
+  log('Page version: 2 Dec, v3 (same search as the HR strap)');
   $('btnTrainer').addEventListener('click', () => connectTrainer(false));
   $('btnAll').addEventListener('click', () => connectTrainer(true));
   $('btnHr').addEventListener('click', connectHr);
