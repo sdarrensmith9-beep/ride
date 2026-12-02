@@ -62,6 +62,8 @@
   .wo button .d { font-size: 12.5px; color: var(--muted); grid-column: 1; }
   .wo button .t { grid-row: 1 / span 2; grid-column: 2; font: 700 22px var(--num); color: var(--ink-2); }
   .wo button.sel { border-color: var(--accent); background: var(--accent-wash); }
+  #gamePick button { text-align: left; }
+  #gamePick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
   .wo .mini { grid-column: 1 / -1; height: 26px; width: 100%; display: block; }
   details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   pre.log { margin: 8px 0 0; background: var(--surface-2); border-radius: 10px; padding: 10px; max-height: 200px; overflow: auto; font: 11.5px/1.45 ui-monospace, Menlo, Consolas, monospace; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
@@ -163,6 +165,12 @@
 
     <div class="card" id="pending" hidden></div>
 
+    <h2>3 · Game</h2>
+    <div class="row2" id="gamePick">
+      <button type="button" data-game="space" aria-pressed="true">Space raid<br><span class="muted">cadence steers, power fires</span></button>
+      <button type="button" data-game="moto" aria-pressed="false">Moto track<br><span class="muted">ride the workout's hills</span></button>
+    </div>
+
     <button id="start" class="go" style="min-height:60px;font-size:18px" disabled>Start ride</button>
     <p class="muted" id="startNote">Pick a workout to start. ERG follows the plan block by block.</p>
 
@@ -244,7 +252,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 2 Dec v2 (zone indicators)';
+  const VERSION = 'Ride app 2 Dec v3 (Space raid)';
 
   // ---------- small helpers ----------
   const store = {
@@ -489,7 +497,7 @@
     let acc = 0; for (const b of blocks) { b.t0 = acc; acc += b.s; }
     R = { w: SEL, blocks, total: acc, t: 0, frac: 0, paused: false, autoPaused: false, idle: 0, scale: 1, demo: !BT.dev,
       samples: [], dist: 0, score: 0, streak: 0, best: 0, hits: 0, blockHits: 0, blockIdx: 0, startedAt: null, endArm: 0, lastTick: performance.now(), trace: [] };
-    buildTerrain(); show('ride'); keepAwake(); log(`Ride started: ${SEL.name}${R.demo ? ' (demo)' : ''}`);
+    buildTerrain(); resetSpace(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${SEL.name}${R.demo ? ' (demo)' : ''}`);
     $('bPause').textContent = 'Pause'; $('banner').textContent = R.demo ? 'DEMO: NO TRAINER' : 'PEDAL TO START';
     store.set('active', { name: SEL.name, at: Date.now() });
     requestAnimationFrame(frame);
@@ -508,7 +516,7 @@
     const tgt = targetAt(R.t);
     BT.target = tgt; pushTarget(false);
     let P = p3(), C = Math.round(BT.cad), H = curHr();
-    if (R.demo) { P = tgt ? Math.round(tgt + (Math.random() - .5) * 12) : 140 + Math.round(Math.random() * 10); C = 88 + Math.round(Math.random() * 6); H = 110 + Math.round((P / FTP) * 40); }
+    if (R.demo) { P = tgt ? Math.round(tgt + (Math.random() - .5) * 12) : 140 + Math.round(Math.random() * 10); C = Math.round(90 + 11 * Math.sin(Date.now() / 4200)); H = 110 + Math.round((P / FTP) * 40); }
     // Auto-pause when the pedals stop; the clock runs again when you pedal.
     const pedalling = P > 15 || C > 20;
     if (!R.paused) {
@@ -664,7 +672,7 @@
     const dt = Math.min(.1, (now - lastF) / 1000); lastF = now;
     const running = R.startedAt && !R.paused && !R.autoPaused;
     smoothT += ((R.t + (running ? Math.min(1, (now - R.lastTick) / 1000) : 0)) - smoothT) * Math.min(1, dt * 6);
-    draw(dt, running, now);
+    if (GAME === 'space') drawSpace(dt, running, now); else draw(dt, running, now);
     requestAnimationFrame(frame);
   }
   function draw(dt, running, now) {
@@ -750,6 +758,155 @@
     g.restore();
   }
 
+  // ================= SPACE RAID (original retro shooter) =================
+  // Cadence steers the ship up and down; the block's rpm range is the glowing lane. Holding target power fires
+  // the lasers. Dots stream along the lane, rocks drift outside it, drones fly in at different heights, and every
+  // hard block brings a boss whose health only drops while you're on power and lined up.
+  let GAME = store.get('game', 'space');
+  const SPR = {
+    ship: ['..##.......', '..####.....', '.#######...', '###########', '.#######...', '..####.....', '..##.......'],
+    foeA: ['#..##..#', '.######.', '##....##', '##.##.##', '##....##', '.######.', '#..##..#'],
+    foeB: ['...##...', '.######.', '##....##', '##.##.##', '##....##', '.######.', '...##...'],
+    boss: ['.....######.....', '...##########...', '..############..', '.##..######..##.', '################', '################', '..##.##..##.##..', '.##..........##.', '##............##', '#..............#'],
+    rock: ['.###.', '#####', '####.', '.####', '..##.']
+  };
+  const SG = {};
+  function resetSpace() {
+    Object.assign(SG, { y: null, pellets: [], rocks: [], foes: [], shots: [], boom: [], boss: null, bossBlock: -1, shields: 3, od: 0, regen: 0, hit: 0,
+      tP: 0, tF: 0, tR: 0, tFire: 0, tBig: 0, clock: 0, stars: Array.from({ length: 90 }, () => [Math.random(), Math.random(), 1 + Math.floor(Math.random() * 3)]) });
+  }
+  function sprite(g, rows, cx, cy, px, color) {
+    const w = rows[0].length, h = rows.length, x0 = Math.round(cx - w * px / 2), y0 = Math.round(cy - h * px / 2);
+    g.fillStyle = color;
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (rows[r][c] === '#') g.fillRect(x0 + c * px, y0 + r * px, px, px);
+  }
+  function addScore(n, text, color) { if (!R) return; R.score += n; if (text) pop(text, color); }
+  function drawSpace(dt, running, now) {
+    const W = CW, H = CH; if (!W) return;
+    const g = ctx, px = Math.max(2, Math.round(Math.min(W, H) / 120)), top = H * .12, bot = H * .9;
+    const yFor = rpm => top + (1 - (Math.max(55, Math.min(125, rpm)) - 60) / 60) * (bot - top);
+    const bi = blockAt(R.t), b = R.blocks[bi], tgt = targetAt(R.t);
+    const P = R.demo ? (tgt || 150) : p3();
+    const cad = R.demo ? 90 + 11 * Math.sin(now / 4200) : (R.cadS ?? BT.cad);
+    const strict = !!(b.rpm && b.rpm[0]);
+    const band = strict ? [b.rpm[0], b.rpm[1] && b.rpm[1] > b.rpm[0] ? b.rpm[1] : b.rpm[0] + 5] : [85, 95];
+    const haz = strict ? [band[0] - 4, band[1] + 4] : [72, 108];
+    const onP = tgt ? Math.abs(P - tgt) <= Math.max(6, tgt * .05) : P > 30;
+    const yT = yFor(cad || 60); SG.y = SG.y == null ? yT : SG.y + (yT - SG.y) * Math.min(1, dt * 4);
+    const sx = W * .2, vs = W * .2;
+    if (running) SG.clock += dt;
+    const T = SG.clock;
+    // ---- spawn ----
+    if (running) {
+      SG.tP += dt; SG.tF += dt; SG.tR += dt; SG.tFire += dt * 1000; SG.tBig += dt;
+      if (SG.tP > .45) {
+        SG.tP = 0; const mid = (band[0] + band[1]) / 2, half = (band[1] - band[0]) / 2;
+        const wave = strict ? Math.sin(T * .5) * half * .55 : Math.sin(T * .22) * 9 + Math.sin(T * .9) * 2;
+        const big = SG.tBig > 45; if (big) SG.tBig = 0;
+        SG.pellets.push({ x: W + 10, y: yFor(mid + wave), big });
+      }
+      if (SG.tR > .55) {
+        SG.tR = 0; const up = Math.random() < .5;
+        const rpm = up ? haz[1] + 2 + Math.random() * (122 - haz[1]) : 58 + Math.random() * (haz[0] - 60);
+        if (rpm > haz[1] || rpm < haz[0]) SG.rocks.push({ x: W + 10, y: yFor(rpm), v: vs * (.8 + Math.random() * .6), s: .8 + Math.random() * .7 });
+      }
+      if (SG.tF > 6 && !SG.boss) {
+        SG.tF = 0; const lo = strict ? band[0] : 76, hi = strict ? band[1] : 104, rpm = lo + Math.random() * (hi - lo);
+        for (let k = 0; k < 3; k++) SG.foes.push({ x: W + 20 + k * px * 14, y0: yFor(rpm) + (k - 1) * px * 6, ph: Math.random() * 6, hp: 2 });
+      }
+      // boss on hard blocks
+      const hard = b.from != null && (b.from >= .85 || /work|push|rep|thresh/i.test(b.label));
+      if (hard && SG.bossBlock !== bi && b.s >= 45) {
+        SG.bossBlock = bi; const hp = Math.max(20, Math.round(b.s * 3.3 * .5));
+        SG.boss = { hp, max: hp, x: W + 60, ph: 0 }; pop('BOSS INCOMING', '#ff4d6d');
+      }
+      if (SG.boss && SG.bossBlock !== bi) { pop('BOSS ESCAPED', '#c3c6cc'); SG.boss = null; }
+      // fire
+      const rate = SG.od > 0 ? 130 : 300;
+      if (onP && SG.tFire > rate) {
+        SG.tFire = 0;
+        for (const d of SG.od > 0 ? [-px * 4, 0, px * 4] : [0]) SG.shots.push({ x: sx + px * 6, y: SG.y + d });
+      }
+      SG.od = Math.max(0, SG.od - dt);
+    }
+    // ---- move + collide ----
+    if (running) {
+      for (const p of SG.pellets) p.x -= vs * dt;
+      for (const r of SG.rocks) r.x -= r.v * dt;
+      for (const f of SG.foes) { f.x -= vs * .55 * dt; f.ph += dt * 2; f.y = f.y0 + Math.sin(f.ph) * px * 5; }
+      for (const s of SG.shots) s.x += W * .9 * dt;
+      if (SG.boss) { const B = SG.boss; B.x += (W * .8 - B.x) * Math.min(1, dt * 1.5); B.ph += dt * .8; B.y = yFor((band[0] + band[1]) / 2) + Math.sin(B.ph) * (yFor(band[0]) - yFor(band[1])) * .45; }
+      const rad = px * 5;
+      SG.pellets = SG.pellets.filter(p => {
+        if (Math.abs(p.x - sx) < rad && Math.abs(p.y - SG.y) < rad * (p.big ? 1.6 : 1.1)) {
+          if (p.big) { SG.od = 10; addScore(100, 'OVERDRIVE', '#ff4dff'); } else addScore(10 * mult());
+          return false;
+        }
+        return p.x > -10;
+      });
+      SG.rocks = SG.rocks.filter(r => {
+        if (Math.abs(r.x - sx) < px * 5 * r.s + px * 3 && Math.abs(r.y - SG.y) < px * 4 * r.s + px * 2) {
+          SG.shields--; SG.hit = .5; boom(r.x, r.y, '#9aa3ad', 10);
+          if (SG.shields <= 0) { pop('SHIELDS DOWN', '#ff5a5a'); R.streak = 0; SG.shields = 3; } else pop('HIT!', '#fab219');
+          return false;
+        }
+        return r.x > -30;
+      });
+      SG.shots = SG.shots.filter(s => {
+        for (const f of SG.foes) if (f.hp > 0 && Math.abs(s.x - f.x) < px * 5 && Math.abs(s.y - f.y) < px * 4) { f.hp--; if (f.hp <= 0) { boom(f.x, f.y, '#38d0e0', 14); addScore(50, '+50', '#38d0e0'); } return false; }
+        if (SG.boss && Math.abs(s.x - SG.boss.x) < px * 9 && Math.abs(s.y - SG.boss.y) < px * 6) {
+          SG.boss.hp--; boom(s.x, s.y, '#ff4d6d', 2); addScore(2);
+          if (SG.boss.hp <= 0) { boom(SG.boss.x, SG.boss.y, '#ff4d6d', 60); addScore(500, 'BOSS DOWN +500', '#b6e34c'); SG.boss = null; }
+          return false;
+        }
+        return s.x < W + 10;
+      });
+      SG.foes = SG.foes.filter(f => f.hp > 0 && f.x > -30);
+      const inLane = cad >= haz[0] && cad <= haz[1];
+      if (inLane) { SG.regen += dt; if (SG.regen > 20 && SG.shields < 3) { SG.shields++; SG.regen = 0; pop('SHIELD +1', '#b6e34c'); } }
+    }
+    for (const e of SG.boom) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt * 1.4; }
+    SG.boom = SG.boom.filter(e => e.life > 0);
+    SG.hit = Math.max(0, SG.hit - dt);
+    // ---- draw ----
+    g.fillStyle = '#05060a'; g.fillRect(0, 0, W, H);
+    for (const s of SG.stars) { const x = ((s[0] * W - T * vs * .12 * s[2]) % W + W) % W; g.fillStyle = s[2] === 3 ? '#ffffff' : s[2] === 2 ? '#8fa3c4' : '#4a5670'; g.fillRect(Math.round(x), Math.round(s[1] * H), s[2] > 1 ? 2 : 1, s[2] > 1 ? 2 : 1); }
+    // rpm scale + lane
+    g.font = `${Math.max(7, px * 3)}px "Press Start 2P", monospace`; g.textAlign = 'left';
+    for (const r of [70, 80, 90, 100, 110]) { const y = yFor(r); g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, y, W, 1); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillText(r, 6, y - 3); }
+    const yA = yFor(band[1]), yB = yFor(band[0]);
+    g.fillStyle = strict ? 'rgba(182,227,76,.14)' : 'rgba(56,208,224,.08)'; g.fillRect(0, yA, W, yB - yA);
+    g.fillStyle = strict ? 'rgba(182,227,76,.55)' : 'rgba(56,208,224,.3)'; g.fillRect(0, yA, W, 1); g.fillRect(0, yB, W, 1);
+    g.fillStyle = strict ? '#b6e34c' : '#38d0e0'; g.fillText(strict ? `${band[0]}-${band[1]} RPM` : 'FREE CADENCE', W - px * 3 * 15, yA - 4);
+    // pellets, rocks, foes, boss, shots
+    for (const p of SG.pellets) { const s = p.big ? px * 3 : px * 1.5; g.fillStyle = p.big ? ((now / 120 | 0) % 2 ? '#ff4dff' : '#ffffff') : '#fab219'; g.fillRect(Math.round(p.x - s / 2), Math.round(p.y - s / 2), s, s); }
+    for (const r of SG.rocks) sprite(g, SPR.rock, r.x, r.y, Math.max(2, Math.round(px * r.s * 1.2)), '#6b7280');
+    for (const f of SG.foes) sprite(g, (now / 300 | 0) % 2 ? SPR.foeA : SPR.foeB, f.x, f.y, px, f.hp > 1 ? '#38d0e0' : '#ffffff');
+    if (SG.boss) {
+      const B = SG.boss; sprite(g, SPR.boss, B.x, B.y, px * 1.5 | 0 || px, '#ff4d6d');
+      const bw = W * .4, bx = (W - bw) / 2, by = H * .06;
+      g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by, bw, px * 2); g.fillStyle = '#ff4d6d'; g.fillRect(bx, by, bw * B.hp / B.max, px * 2);
+      g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('BOSS', W / 2, by - 4); g.textAlign = 'left';
+    }
+    g.fillStyle = SG.od > 0 ? '#ff4dff' : '#b6e34c'; for (const s of SG.shots) g.fillRect(Math.round(s.x), Math.round(s.y) - 1, px * 4, 2);
+    // ship + flame (longer flame = more power)
+    if (running) { const fl = px * (2 + Math.min(8, P / 40)) * (.8 + Math.random() * .4); g.fillStyle = '#fab219'; g.fillRect(sx - px * 5.5 - fl, SG.y - px / 2, fl, px); g.fillStyle = '#ff7a45'; g.fillRect(sx - px * 5.5 - fl * .6, SG.y - px * 1.5, fl * .6, px * 3); }
+    if (onP && running) { g.shadowColor = 'rgba(182,227,76,.9)'; g.shadowBlur = px * 4; }
+    sprite(g, SPR.ship, sx, SG.y, px, SG.hit > 0 && (now / 60 | 0) % 2 ? '#ff5a5a' : SG.od > 0 ? '#ff4dff' : '#b6e34c');
+    g.shadowBlur = 0;
+    for (const e of SG.boom) { g.globalAlpha = Math.max(0, e.life); g.fillStyle = e.c; g.fillRect(e.x, e.y, px, px); }
+    g.globalAlpha = 1;
+    // shields + overdrive
+    g.fillStyle = '#ffffff'; g.fillText('SHIELD', 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < SG.shields ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
+    if (SG.od > 0) { g.fillStyle = '#ff4dff'; g.fillText(`OVERDRIVE ${Math.ceil(SG.od)}`, 6, H - 8 - px * 6); }
+    // pop-ups + scanlines
+    pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, H * .32 - a * px * 12); }
+    g.globalAlpha = 1; g.textAlign = 'left';
+    g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
+  }
+  function boom(x, y, c, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, v = 30 + Math.random() * 120; SG.boom.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: .6 + Math.random() * .5, c }); } }
+
   // ================= UPLOAD (TCX → intervals.icu) =================
   function tcx(p) {
     const s = p.samples, iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -834,6 +991,9 @@
   $('backHome').addEventListener('click', () => show('home'));
   $('saveKey').addEventListener('click', checkKey);
   $('start').addEventListener('click', startRide);
+  function renderGamePick() { for (const b of document.querySelectorAll('#gamePick button')) b.setAttribute('aria-pressed', b.dataset.game === GAME ? 'true' : 'false'); }
+  for (const b of document.querySelectorAll('#gamePick button')) b.addEventListener('click', () => { GAME = b.dataset.game; store.set('game', GAME); renderGamePick(); });
+  renderGamePick();
   $('bPause').addEventListener('click', () => { if (!R) return; R.paused = !R.paused; $('bPause').textContent = R.paused ? 'Resume' : 'Pause'; $('banner').textContent = R.paused ? 'PAUSED' : ''; if (R.paused) { BT.target = null; pushTarget(true); } else { BT.sent = undefined; } });
   $('bDown').addEventListener('click', () => { if (R) { R.scale = Math.max(.5, +(R.scale - .05).toFixed(2)); pop(`${Math.round(R.scale * 100)}%`, '#38d0e0'); } });
   $('bUp').addEventListener('click', () => { if (R) { R.scale = Math.min(1.3, +(R.scale + .05).toFixed(2)); pop(`${Math.round(R.scale * 100)}%`, '#fab219'); } });
