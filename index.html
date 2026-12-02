@@ -185,6 +185,12 @@
   // ---- UUIDs ----
   const FTMS = 0x1826, BIKE_DATA = 0x2ad2, FTMS_CP = 0x2ad9, FTMS_STATUS = 0x2ada;
   const CPS = 0x1818, CP_MEAS = 0x2a63;
+  const WAHOO_CTRL = 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b';   // Wahoo trainer control point (inside the power service)
+  let wahoo = null;
+  async function wahooWrite(bytes) {
+    const buf = new Uint8Array(bytes);
+    if (wahoo.writeValueWithResponse) await wahoo.writeValueWithResponse(buf); else await wahoo.writeValue(buf);
+  }
   const HRS = 0x180d, HR_MEAS = 0x2a37;
 
   // ---- Live values ----
@@ -254,8 +260,8 @@
       // no list for 25 s, the next one is tried.
       const tries = showAll
         ? [{ acceptAllDevices: true }]
-        : [{ filters: [{ services: [FTMS] }] },
-           { filters: [{ services: [CPS] }] },
+        : [{ filters: [{ services: [CPS] }] },     // this is the one the KICKR answers (2 Dec test)
+           { filters: [{ services: [FTMS] }] },
            { filters: [{ namePrefix: 'KICKR' }] }];
       let dev = null;
       for (let k = 0; k < tries.length && !dev; k++) {
@@ -278,7 +284,7 @@
       } catch (e) { log(`Couldn't list services (${e.name}: ${e.message}). Carrying on.`); }
       dev.addEventListener('gattserverdisconnected', () => {
         log('Trainer disconnected.'); $('btnTrainer').classList.remove('on'); $('btnTrainer').classList.add('primary');
-        $('btnTrainer').lastElementChild.textContent = 'Reconnect KICKR'; cp = null; haveControl = false; ergButtons(false);
+        $('btnTrainer').lastElementChild.textContent = 'Reconnect KICKR'; cp = null; wahoo = null; haveControl = false; ergButtons(false);
       });
       const gatt = gatt0;
       let ftms = null;
@@ -311,7 +317,18 @@
           const d = parseCpMeas(ev.target.value);
           setPower(d.power); if (d.cad) setCad(d.cad, 'from crank'); else if (d.cad === null) setCad(0, 'not pedalling');
         });
-        await m.startNotifications(); log('Receiving power from the Cycling Power service.');
+        await step('Starting the power feed', m.startNotifications(), 8000); log('Receiving power from the Cycling Power service.');
+        // Wahoo's own trainer control lives inside the power service on KICKRs without FTMS.
+        try {
+          wahoo = await step('Finding Wahoo trainer control', cps.getCharacteristic(WAHOO_CTRL), 8000);
+          wahoo.addEventListener('characteristicvaluechanged', ev => {
+            const v = new Uint8Array(ev.target.value.buffer);
+            log(`Trainer replied: ${Array.from(v).map(b => b.toString(16).padStart(2, '0')).join(' ')}${v[0] === 1 && v[2] === 1 ? ' (OK)' : ''}`);
+          });
+          try { await step('Listening to trainer replies', wahoo.startNotifications(), 8000); } catch (e) { log(`Replies not available (${e.name}); commands still go out.`); }
+          await step('Unlocking ERG control', wahooWrite([0x20, 0xee, 0xfc]), 8000);
+          log('ERG ready (Wahoo control).'); ergButtons(true);
+        } catch (e) { log(`Wahoo trainer control not found (${e.name}: ${e.message}). Power only, no ERG.`); wahoo = null; }
       }
       connectedAt = connectedAt || Date.now(); keepAwake();
       const b = $('btnTrainer'); b.classList.remove('primary'); b.classList.add('on'); b.lastElementChild.textContent = dev.name || 'KICKR connected';
@@ -336,6 +353,11 @@
     if (cp.writeValueWithResponse) await cp.writeValueWithResponse(buf); else await cp.writeValue(buf);
   }
   async function setErg(w) {
+    if (wahoo) {
+      try { await wahooWrite([0x42, w & 0xff, (w >> 8) & 0xff]); $('target').textContent = `${w} W`; $('ergState').textContent = 'sent'; log(`ERG target ${w} W sent (Wahoo control).`); }
+      catch (e) { log(`ERG: ${e.name}: ${e.message}`); $('ergState').textContent = 'failed: see log'; }
+      return;
+    }
     if (!cp) return;
     try {
       if (!haveControl) { await cpWrite([0x00]); await new Promise(r => setTimeout(r, 400)); await cpWrite([0x07]); await new Promise(r => setTimeout(r, 300)); }
@@ -345,6 +367,12 @@
     } catch (e) { log(`ERG: ${e.name}: ${e.message}`); $('ergState').textContent = 'failed: see log'; }
   }
   async function ergOff() {
+    if (wahoo) {
+      // Resistance mode at 0 = the lightest setting, so ERG lets go.
+      try { await wahooWrite([0x40, 0x00, 0x00]); $('target').textContent = 'none'; $('ergState').textContent = 'ERG off'; log('ERG off sent (Wahoo control).'); }
+      catch (e) { log(`ERG off: ${e.name}: ${e.message}`); }
+      return;
+    }
     if (!cp) return;
     try { await cpWrite([0x08, 0x01]); $('target').textContent = 'none'; $('ergState').textContent = 'ERG off'; log('ERG off sent.'); }
     catch (e) { log(`ERG off: ${e.name}: ${e.message}`); }
@@ -375,7 +403,7 @@
     } catch (e) { log(`HR strap: ${e.name}: ${e.message}`); }
   }
 
-  log('Page version: 2 Dec, v3 (same search as the HR strap)');
+  log('Page version: 2 Dec, v4 (Wahoo ERG control)');
   $('btnTrainer').addEventListener('click', () => connectTrainer(false));
   $('btnAll').addEventListener('click', () => connectTrainer(true));
   $('btnHr').addEventListener('click', connectHr);
