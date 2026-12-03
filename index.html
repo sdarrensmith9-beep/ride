@@ -190,7 +190,7 @@
 
     <button id="start" class="go" style="min-height:60px;font-size:18px" disabled>Start ride</button>
     <p class="muted" id="startNote">Pick a workout to start. ERG follows the plan block by block.</p>
-    <button id="demoBtn" style="min-height:52px">Demo mode · show people</button>
+    <button id="demoBtn" style="min-height:52px">Demo</button>
     <p class="muted">A 3½-minute ride that plays itself (no pedalling, no trainer needed) in the game picked above. Nothing is saved.</p>
 
     <details><summary>What happened (log)</summary><pre class="log" id="log"></pre></details>
@@ -271,7 +271,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 4 Dec v5 (demo mode)';
+  const VERSION = 'Ride app 4 Dec v6 (Demo button)';
 
   // ---------- small helpers ----------
   const store = {
