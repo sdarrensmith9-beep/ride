@@ -190,6 +190,8 @@
 
     <button id="start" class="go" style="min-height:60px;font-size:18px" disabled>Start ride</button>
     <p class="muted" id="startNote">Pick a workout to start. ERG follows the plan block by block.</p>
+    <button id="demoBtn" style="min-height:52px">Demo mode · show people</button>
+    <p class="muted">A 3½-minute ride that plays itself (no pedalling, no trainer needed) in the game picked above. Nothing is saved.</p>
 
     <details><summary>What happened (log)</summary><pre class="log" id="log"></pre></details>
   </div>
@@ -269,7 +271,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 3 Dec v4 (Moto rush + landscape)';
+  const VERSION = 'Ride app 4 Dec v5 (demo mode)';
 
   // ---------- small helpers ----------
   const store = {
@@ -425,6 +427,11 @@
       { s: 60, from: .75, to: .75, label: 'Push 2/2', rpm: [90, 100] }, { s: 60, from: .55, to: .55, label: 'Easy 2/2', rpm: [80, 90] }, { s: 180, from: .55, to: .45, label: 'Cool-down' }] },
     { id: 'free', name: 'Free ride (ERG off)', when: 'No plan: you set the effort', open: true, blocks: [{ s: 4 * 3600, from: null, to: null, label: 'Free ride' }] }
   ];
+  // Demo mode: a short showcase that plays itself (two hard blocks long enough for a boss each).
+  const DEMO = { id: 'demo', name: 'Demo ride', when: 'Plays itself', blocks: [
+    { s: 30, from: .55, to: .6, label: 'Warm-up', rpm: [85, 95] }, { s: 60, from: .95, to: .95, label: 'Push 1/2', rpm: [90, 100] },
+    { s: 30, from: .55, to: .55, label: 'Easy', rpm: [80, 90] }, { s: 60, from: 1, to: 1, label: 'Push 2/2', rpm: [95, 105] },
+    { s: 30, from: .5, to: .45, label: 'Cool-down' }] };
   function fromDoc(doc) {
     const out = [];
     const frac = (p, k) => {
@@ -508,16 +515,30 @@
 
   // ================= RIDE ENGINE =================
   let R = null;
-  function startRide() {
-    if (!SEL) return;
-    const blocks = SEL.blocks.map(b => ({ ...b }));
+  // startRide() runs the picked workout (a demo if no KICKR is connected); startRide(DEMO, true) is Demo mode.
+  function startRide(wk, forceDemo) {
+    const w = wk && wk.blocks ? wk : SEL; if (!w) return;
+    const blocks = w.blocks.map(b => ({ ...b }));
     let acc = 0; for (const b of blocks) { b.t0 = acc; acc += b.s; }
-    R = { w: SEL, blocks, total: acc, t: 0, frac: 0, paused: false, autoPaused: false, idle: 0, scale: 1, demo: !BT.dev,
+    R = { w, blocks, total: acc, t: 0, frac: 0, paused: false, autoPaused: false, idle: 0, scale: 1, demo: forceDemo === true || !BT.dev, show: forceDemo === true,
       samples: [], dist: 0, score: 0, streak: 0, best: 0, hits: 0, blockHits: 0, blockIdx: 0, startedAt: null, endArm: 0, lastTick: performance.now(), trace: [] };
-    resetSpace(); resetMoto(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${SEL.name}${R.demo ? ' (demo)' : ''}`);
-    $('bPause').textContent = 'Pause'; $('banner').textContent = R.demo ? 'DEMO: NO TRAINER' : 'PEDAL TO START';
-    store.set('active', { name: SEL.name, at: Date.now() });
+    if (R.demo && BT.dev) { BT.target = null; pushTarget(true); }   // demo ignores the trainer: no ERG
+    resetSpace(); resetMoto(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${w.name}${R.demo ? ' (demo)' : ''}`);
+    $('bPause').textContent = 'Pause'; $('banner').textContent = R.show ? 'DEMO MODE' : R.demo ? 'DEMO: NO TRAINER' : 'PEDAL TO START';
+    if (!R.demo) store.set('active', { name: w.name, at: Date.now() });
     requestAnimationFrame(frame);
+  }
+  // Demo rider: rides the plan by itself. Mostly on target, with a cadence drift every 25 s (shows the hazards and
+  // SPIN UP / SPIN DOWN) and a short power dip every 40 s (shows PUSH), so people see the game react both ways.
+  function demoRider(ms) {
+    const t = ms / 1000, b = R.blocks[blockAt(R.t)], tgt = targetAt(R.t);
+    const mid = b.rpm && b.rpm[0] ? (b.rpm[0] + (b.rpm[1] || b.rpm[0])) / 2 : 90;
+    const ph = t % 25, dir = Math.floor(t / 25) % 2 ? 1 : -1;
+    const drift = ph < 4 ? dir * 15 * Math.sin(Math.PI * ph / 4) : 0;
+    const C = mid + 2.5 * Math.sin(t / 2.3) + 1.5 * Math.sin(t / .9) + drift;
+    const dip = t % 40 > 34;
+    const P = tgt ? tgt * (dip ? .87 : 1) + 3 * Math.sin(t * 1.7) : 150 + 10 * Math.sin(t / 3);
+    return { P: Math.round(P), C };
   }
   const blockAt = t => { for (let i = 0; i < R.blocks.length; i++) { const b = R.blocks[i]; if (t < b.t0 + b.s) return i; } return R.blocks.length - 1; };
   function targetAt(t) {
@@ -531,9 +552,13 @@
   function tick() {
     if (!R || R.done) return;
     const tgt = targetAt(R.t);
-    BT.target = tgt; pushTarget(false);
+    if (!R.demo) { BT.target = tgt; pushTarget(false); }
     let P = p3(), C = Math.round(BT.cad), H = curHr();
-    if (R.demo) { P = tgt ? Math.round(tgt + (Math.random() - .5) * 12) : 140 + Math.round(Math.random() * 10); C = Math.round(90 + 11 * Math.sin(Date.now() / 4200)); H = 110 + Math.round((P / FTP) * 40); }
+    if (R.demo) {
+      const d = demoRider(Date.now()); P = d.P; C = Math.round(d.C);
+      R.simH = R.simH == null ? 98 : R.simH + (95 + 70 * P / FTP - R.simH) * .06;   // heart rate drifts up with the effort
+      H = Math.round(R.simH);
+    }
     // Auto-pause when the pedals stop; the clock runs again when you pedal.
     const pedalling = P > 15 || C > 20;
     if (!R.paused) {
@@ -578,7 +603,7 @@
     $('eTime').textContent = R.w.open ? fmt(R.t) : `${fmt(R.t)} / ${fmt(R.total)}`;
     $('eScale').textContent = `${Math.round(R.scale * 100)}%`;
     $('eDist').textContent = `${(R.dist / 1000).toFixed(1)} km`;
-    $('score').textContent = R.score.toLocaleString(); $('mult').textContent = `x${mult()}  STREAK ${R.streak}`;
+    $('score').textContent = R.score.toLocaleString(); $('mult').textContent = `x${mult()}  STREAK ${R.streak}${R.show ? '  · DEMO' : ''}`;
     const chip = $('chip');
     if (!R.startedAt || R.autoPaused || R.paused) { chip.className = 'chip'; chip.textContent = R.paused ? 'PAUSED' : 'READY'; }
     else if (!tgt) { chip.className = 'chip hit'; chip.textContent = 'FREE RIDE'; }
@@ -586,7 +611,7 @@
     if (!R.paused && !R.autoPaused && R.startedAt && nb && !R.w.open) {
       const toNext = b.t0 + b.s - R.t;
       $('banner').textContent = toNext <= 10 ? `NEXT ${nb.label.toUpperCase()}${nb.from != null ? ' ' + Math.round(nb.from * FTP * R.scale) + 'W' : ''} IN ${toNext}` : '';
-    }
+    } else if (!R.paused && !R.autoPaused && R.startedAt && !nb && /^NEXT /.test($('banner').textContent)) $('banner').textContent = '';
     // ---- In-zone indicators (power and cadence) ----
     const live = R.startedAt && !R.paused && !R.autoPaused;
     R.cadS = R.cadS == null ? C : R.cadS * .6 + C * .4;   // smooth cadence a little so it doesn't flicker
@@ -721,8 +746,9 @@
   function drawMoto(dt, running, now) {
     const W = CW, H = CH; if (!W) return;
     const g = ctx, bi = blockAt(R.t), b = R.blocks[bi], tgt = targetAt(R.t);
-    const P = R.demo ? (tgt || 150) : p3();
-    const cad = R.demo ? 90 + 11 * Math.sin(now / 4200) : (R.cadS ?? BT.cad);
+    const dm = R.demo ? demoRider(Date.now()) : null;
+    const P = dm ? dm.P : p3();
+    const cad = dm ? dm.C : (R.cadS ?? BT.cad);
     const strict = !!(b.rpm && b.rpm[0]);
     const band = strict ? [b.rpm[0], b.rpm[1] && b.rpm[1] > b.rpm[0] ? b.rpm[1] : b.rpm[0] + 5] : [85, 95];
     const haz = strict ? [band[0] - 4, band[1] + 4] : [72, 108];
@@ -890,7 +916,7 @@
     ship: ['..##.......', '..####.....', '.#######...', '###########', '.#######...', '..####.....', '..##.......'],
     foeA: ['#..##..#', '.######.', '##....##', '##.##.##', '##....##', '.######.', '#..##..#'],
     foeB: ['...##...', '.######.', '##....##', '##.##.##', '##....##', '.######.', '...##...'],
-    boss: ['.....######.....', '...##########...', '..############..', '.##..######..##.', '################', '################', '..##.##..##.##..', '.##..........##.', '##............##', '#..............#'],
+    boss: ['.....######.....', '...##########...', '..####....####..', '.####..##..####.', '.####..##..####.', '################', '.##.########.##.', '..#..#....#..#..', '.#...#....#...#.', '#....#....#....#'],   // eye-saucer
     rock: ['.###.', '#####', '####.', '.####', '..##.']
   };
   const SG = {};
@@ -909,8 +935,9 @@
     const g = ctx, px = Math.max(2, Math.round(Math.min(W, H) / 120)), top = H * .12, bot = H * .9;
     const yFor = rpm => top + (1 - (Math.max(55, Math.min(125, rpm)) - 60) / 60) * (bot - top);
     const bi = blockAt(R.t), b = R.blocks[bi], tgt = targetAt(R.t);
-    const P = R.demo ? (tgt || 150) : p3();
-    const cad = R.demo ? 90 + 11 * Math.sin(now / 4200) : (R.cadS ?? BT.cad);
+    const dm = R.demo ? demoRider(Date.now()) : null;
+    const P = dm ? dm.P : p3();
+    const cad = dm ? dm.C : (R.cadS ?? BT.cad);
     const strict = !!(b.rpm && b.rpm[0]);
     const band = strict ? [b.rpm[0], b.rpm[1] && b.rpm[1] > b.rpm[0] ? b.rpm[1] : b.rpm[0] + 5] : [85, 95];
     const haz = strict ? [band[0] - 4, band[1] + 4] : [72, 108];
@@ -1113,7 +1140,8 @@
   $('toSetup').addEventListener('click', () => { $('key').value = KEY; $('ftp').value = FTP; show('setup'); });
   $('backHome').addEventListener('click', () => show('home'));
   $('saveKey').addEventListener('click', checkKey);
-  $('start').addEventListener('click', startRide);
+  $('start').addEventListener('click', () => startRide());
+  $('demoBtn').addEventListener('click', () => startRide(DEMO, true));
   function renderGamePick() { for (const b of document.querySelectorAll('#gamePick button')) b.setAttribute('aria-pressed', b.dataset.game === GAME ? 'true' : 'false'); }
   for (const b of document.querySelectorAll('#gamePick button')) b.addEventListener('click', () => { GAME = b.dataset.game; store.set('game', GAME); renderGamePick(); });
   renderGamePick();
@@ -1137,8 +1165,8 @@
   }, 1000);
   renderRpe(); renderPending(); loadWorkouts();
   if (!KEY) setStatus('First time? Tap Setup and paste your intervals.icu key.');
-  // #demo starts the 10-min test in demo mode (for checking the screens without a trainer).
-  if (location.hash === '#demo') { SEL = BUILTIN[0]; setTimeout(startRide, 300); }
+  // #demo opens straight into Demo mode (for checking the screens, or a link to show people).
+  if (location.hash === '#demo') setTimeout(() => startRide(DEMO, true), 300);
 })();
 </script>
 
