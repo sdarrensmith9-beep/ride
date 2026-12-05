@@ -8,7 +8,7 @@
 <style>
   /* Layout: Home (connect + pick workout + game + screen) → Ride (game on top, big numbers, block bar, profile,
      controls) → Done (fuel + effort, upload). Landscape puts the game on the left for the TV; "Sideways" turns the
-     ride screen a quarter turn when the phone won't rotate. Games: Space raid and Moto rush. */
+     ride screen a quarter turn when the phone won't rotate. Games: Space raid, Moto rush and Crypt run. */
   :root {
     color-scheme: dark;
     --page: #0b0d10;
@@ -63,7 +63,8 @@
   .wo button .d { font-size: 12.5px; color: var(--muted); grid-column: 1; }
   .wo button .t { grid-row: 1 / span 2; grid-column: 2; font: 700 22px var(--num); color: var(--ink-2); }
   .wo button.sel { border-color: var(--accent); background: var(--accent-wash); }
-  #gamePick button { text-align: left; }
+  #gamePick { grid-template-columns: 1fr 1fr 1fr; }
+  #gamePick button { text-align: left; font-size: 14px; }
   #gamePick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
   .wo .mini { grid-column: 1 / -1; height: 26px; width: 100%; display: block; }
   details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
@@ -178,6 +179,7 @@
     <div class="row2" id="gamePick">
       <button type="button" data-game="space" aria-pressed="true">Space raid<br><span class="muted">cadence steers, power fires</span></button>
       <button type="button" data-game="moto" aria-pressed="false">Moto rush<br><span class="muted">cadence steers, power chases</span></button>
+      <button type="button" data-game="crypt" aria-pressed="false">Crypt run<br><span class="muted">cadence strafes, power blasts</span></button>
     </div>
 
     <h2>4 · Screen</h2>
@@ -271,7 +273,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 4 Dec v6 (Demo button)';
+  const VERSION = 'Ride app 5 Dec v7 (Crypt run)';
 
   // ---------- small helpers ----------
   const store = {
@@ -523,7 +525,7 @@
     R = { w, blocks, total: acc, t: 0, frac: 0, paused: false, autoPaused: false, idle: 0, scale: 1, demo: forceDemo === true || !BT.dev, show: forceDemo === true,
       samples: [], dist: 0, score: 0, streak: 0, best: 0, hits: 0, blockHits: 0, blockIdx: 0, startedAt: null, endArm: 0, lastTick: performance.now(), trace: [] };
     if (R.demo && BT.dev) { BT.target = null; pushTarget(true); }   // demo ignores the trainer: no ERG
-    resetSpace(); resetMoto(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${w.name}${R.demo ? ' (demo)' : ''}`);
+    resetSpace(); resetMoto(); resetCrypt(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${w.name}${R.demo ? ' (demo)' : ''}`);
     $('bPause').textContent = 'Pause'; $('banner').textContent = R.show ? 'DEMO MODE' : R.demo ? 'DEMO: NO TRAINER' : 'PEDAL TO START';
     if (!R.demo) store.set('active', { name: w.name, at: Date.now() });
     requestAnimationFrame(frame);
@@ -712,7 +714,7 @@
     const dt = Math.min(.1, (now - lastF) / 1000); lastF = now;
     const running = R.startedAt && !R.paused && !R.autoPaused;
     smoothT += ((R.t + (running ? Math.min(1, (now - R.lastTick) / 1000) : 0)) - smoothT) * Math.min(1, dt * 6);
-    if (GAME === 'space') drawSpace(dt, running, now); else drawMoto(dt, running, now);
+    if (GAME === 'space') drawSpace(dt, running, now); else if (GAME === 'crypt') drawCrypt(dt, running, now); else drawMoto(dt, running, now);
     requestAnimationFrame(frame);
   }
 
@@ -905,6 +907,209 @@
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
     for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, H * .3 - a * px * 12); }
     g.globalAlpha = 1; g.textAlign = 'left';
+  }
+
+  // ================= CRYPT RUN (first-person dungeon shooter, original) =================
+  // Same rules again, seen through your own eyes. Cadence strafes you across the corridor (slow = left, fast = right)
+  // and the block's rpm range is the glowing floor strip. Holding target power fires your blaster at whatever is
+  // straight ahead. Gems on the strip, fireballs flying down the sides, crawlers to blast, a RAGE orb every 45 s, and
+  // on every hard block a furnace golem that only takes damage while you're on power and lined up with it.
+  const CG = {};
+  const CSPR = {
+    crawler: ['#........#', '##......##', '.########.', '##########', '###....###', '##########', '.########.', '..######..', '.##.##.##.', '##..##..##'],
+    golem: ['....######....', '...########...', '..##########..', '..##########..', '.############.', '##############', '###.######.###', '###.##..##.###', '###.##..##.###', '###.######.###', '....##..##....', '...###..###...']
+  };
+  const CFAR = 40, SEG = 2;
+  function resetCrypt() {
+    Object.assign(CG, { lat: null, D: 0, items: [], foes: [], balls: [], boss: null, bossBlock: -1, armour: 3, rage: 0, regen: 0, hit: 0,
+      tG: 0, tB: 0, tF: 0, tFire: 0, tBig: 0, tBossFire: 0, clock: 0, flash: 0, tracer: null, bob: 0 });
+  }
+  const shade = (rgb, f) => `rgb(${Math.round(rgb[0] * f)},${Math.round(rgb[1] * f)},${Math.round(rgb[2] * f)})`;
+  function drawCrypt(dt, running, now) {
+    const W = CW, H = CH; if (!W) return;
+    const g = ctx, bi = blockAt(R.t), b = R.blocks[bi], tgt = targetAt(R.t);
+    const dm = R.demo ? demoRider(Date.now()) : null;
+    const P = dm ? dm.P : p3();
+    const cad = dm ? dm.C : (R.cadS ?? BT.cad);
+    const strict = !!(b.rpm && b.rpm[0]);
+    const band = strict ? [b.rpm[0], b.rpm[1] && b.rpm[1] > b.rpm[0] ? b.rpm[1] : b.rpm[0] + 5] : [85, 95];
+    const haz = strict ? [band[0] - 4, band[1] + 4] : [72, 108];
+    const onP = tgt ? Math.abs(P - tgt) <= Math.max(6, tgt * .05) : P > 30;
+    const L = rpm => Math.max(-1, Math.min(1, (rpm - 90) / 30));   // corridor position: left wall 60 rpm, right wall 120 rpm
+    const want = L(cad || 60); CG.lat = CG.lat == null ? want : CG.lat + (want - CG.lat) * Math.min(1, dt * 4);
+    if (running) CG.clock += dt;
+    const T = CG.clock, px = Math.max(2, Math.round(Math.min(W, H) / 120));
+    const spd = running ? (onP ? 7 : 4.5) * (CG.rage > 0 ? 1.25 : 1) : 0;   // you walk faster when on power
+    const D0 = CG.D; CG.D += spd * dt; CG.bob += spd * dt * 1.3;
+    const hz = H * .46 + Math.sin(CG.bob * 2) * H * .006, rows = H - hz, camX = CG.lat * .85, WALL = 1.3;
+    const proj = (dz, lat) => { const s = 1 / Math.max(.35, dz), hwid = W * .42 * s; return { s, y: hz + rows * .9 * s, yc: hz - rows * .75 * s, x: W / 2 + (lat - camX) * hwid, k: rows * 1.65 * s }; };   // k = corridor height at that depth
+    const fog = dz => Math.max(.12, Math.min(1, 1.15 - dz / CFAR));
+    const hard = b.from != null && (b.from >= .85 || /work|push|rep|thresh/i.test(b.label));
+    const mid = (band[0] + band[1]) / 2, half = (band[1] - band[0]) / 2;
+    // ---- spawn ----
+    if (running) {
+      CG.tG += dt; CG.tB += dt; CG.tF += dt; CG.tFire += dt * 1000; CG.tBig += dt;
+      if (CG.tG > .5) {
+        CG.tG = 0; const wave = strict ? Math.sin(T * .5) * half * .55 : Math.sin(T * .22) * 9 + Math.sin(T * .9) * 2;
+        const big = CG.tBig > 45; if (big) CG.tBig = 0;
+        CG.items.push({ z: CG.D + CFAR, lat: L(mid + wave), kind: big ? 'rage' : 'gem' });
+      }
+      if (CG.tB > .8) {
+        CG.tB = 0; const up = Math.random() < .5;
+        const rpm = up ? haz[1] + 2 + Math.random() * (119 - haz[1]) : 61 + Math.random() * (haz[0] - 63);
+        if (rpm > haz[1] || rpm < haz[0]) CG.balls.push({ z: CG.D + CFAR, lat: L(rpm), v: 9 + Math.random() * 4 });
+      }
+      if (CG.tF > 6 && !CG.boss) {
+        CG.tF = 0; const lo = strict ? band[0] : 80, hi = strict ? band[1] : 100;
+        for (let k = 0; k < 3; k++) CG.foes.push({ z: CG.D + CFAR - k * 4, lat: L(lo + Math.random() * (hi - lo)), hp: 2, ph: Math.random() * 6, flash: 0 });
+      }
+      if (hard && CG.bossBlock !== bi && b.s >= 45) {
+        CG.bossBlock = bi; const hp = Math.max(20, Math.round(b.s * 3.3 * .5));
+        CG.boss = { hp, max: hp, ph: 0, z: CG.D + CFAR, lat: L(mid), flash: 0 }; pop('FURNACE GOLEM!', '#ff7a45');
+      }
+      if (CG.boss && CG.bossBlock !== bi) { pop('GOLEM ESCAPED', '#c3c6cc'); CG.boss = null; }
+      CG.rage = Math.max(0, CG.rage - dt);
+    }
+    // ---- move, shoot, collide ----
+    const me = proj(1.2, CG.lat);
+    if (running) {
+      for (const f of CG.foes) { f.z -= 1.5 * dt; f.ph += dt * 3; }
+      for (const f of CG.balls) f.z -= f.v * dt;
+      if (CG.boss) {
+        const B = CG.boss; B.ph += dt * .7; B.z += spd * dt + ((CG.D + 3.6) - B.z) * Math.min(1, dt * .8);   // keeps pace with you, settling 3.6 ahead
+        B.lat = L(mid) + Math.sin(B.ph) * (L(band[1]) - L(band[0])) * .45;
+        CG.tBossFire += dt; if (CG.tBossFire > 2.4) { CG.tBossFire = 0; const side = Math.random() < .5 ? haz[0] - 6 : haz[1] + 6; CG.balls.push({ z: B.z - 1, lat: L(side), v: 10 }); }
+      }
+      // fire at the nearest thing lined up in front of you
+      const rate = CG.rage > 0 ? 120 : 280;
+      if (onP && CG.tFire > rate) {
+        CG.tFire = 0; CG.flash = .08;
+        let best = null, bz = 1e9;
+        for (const f of CG.foes) { const dz = f.z - CG.D; if (f.hp > 0 && dz > 1.2 && dz < CFAR * .85 && Math.abs(f.lat - CG.lat) < .2 && dz < bz) { best = f; bz = dz; } }
+        if (CG.boss) { const dz = CG.boss.z - CG.D; if (dz > 1.2 && Math.abs(CG.boss.lat - CG.lat) < .3 && dz < bz) { best = CG.boss; bz = dz; } }
+        if (best) {
+          const p = proj(bz, best.lat); CG.tracer = { x: p.x, y: p.y - p.k * (best === CG.boss ? .45 : .25), life: .1 }; best.flash = .1;
+          if (best === CG.boss) {
+            CG.boss.hp--; addScore(2); boom(p.x, p.y - p.k * .45, '#ff7a45', 2);
+            if (CG.boss.hp <= 0) { boom(p.x, p.y - p.k * .45, '#ff7a45', 60); addScore(500, 'GOLEM DOWN +500', '#b6e34c'); CG.boss = null; }
+          } else { best.hp--; if (best.hp <= 0) { boom(p.x, p.y - p.k * .25, '#b6e34c', 16); addScore(50, '+50', '#b6e34c'); } }
+        }
+      }
+      CG.items = CG.items.filter(it => {
+        const dzNow = it.z - CG.D, dzPrev = it.z - D0;
+        if (dzPrev > 1.2 && dzNow <= 1.2 && Math.abs(it.lat - CG.lat) < (it.kind === 'rage' ? .2 : .14)) {
+          if (it.kind === 'rage') { CG.rage = 10; addScore(100, 'RAGE', '#ff4d6d'); } else addScore(10 * mult() * (CG.rage > 0 ? 2 : 1));
+          return false;
+        }
+        return dzNow > .4;
+      });
+      CG.balls = CG.balls.filter(f => {
+        const dz = f.z - CG.D;
+        if (dz <= 1.2) {
+          if (Math.abs(f.lat - CG.lat) < .17) {
+            CG.armour--; CG.hit = .5; boom(me.x, H * .55, '#ff7a45', 14);
+            if (CG.armour <= 0) { pop('ARMOUR BROKEN', '#ff5a5a'); R.streak = 0; CG.armour = 3; } else pop('BURNED!', '#fab219');
+          }
+          return false;
+        }
+        return true;
+      });
+      CG.foes = CG.foes.filter(f => f.hp > 0 && f.z - CG.D > 1);
+      const inLane = cad >= haz[0] && cad <= haz[1];
+      if (inLane) { CG.regen += dt; if (CG.regen > 20 && CG.armour < 3) { CG.armour++; CG.regen = 0; pop('ARMOUR +1', '#b6e34c'); } }
+    }
+    for (const e of SG.boom) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt * 1.4; }
+    SG.boom = SG.boom.filter(e => e.life > 0);
+    CG.hit = Math.max(0, CG.hit - dt); CG.flash = Math.max(0, CG.flash - dt);
+    for (const f of CG.foes) f.flash = Math.max(0, f.flash - dt); if (CG.boss) CG.boss.flash = Math.max(0, CG.boss.flash - dt);
+    // ---- draw the corridor, far to near ----
+    g.fillStyle = '#050304'; g.fillRect(0, 0, W, H);
+    const vp = proj(CFAR, 0), glow = g.createRadialGradient(vp.x, hz, 0, vp.x, hz, W * .25);
+    glow.addColorStop(0, 'rgba(255,90,40,.35)'); glow.addColorStop(1, 'rgba(255,90,40,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    const lane = [L(band[0]), L(band[1])];
+    const quad = (a, b2, c, d, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b2[0], b2[1]); g.lineTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.closePath(); g.fill(); };
+    const nFar = Math.ceil((CG.D + CFAR) / SEG), nNear = Math.floor((CG.D + .4) / SEG);
+    for (let n = nFar; n > nNear; n--) {
+      const z1 = n * SEG - CG.D, z0 = Math.max(.4, (n - 1) * SEG - CG.D); if (z1 <= .4) continue;
+      const f = fog((z0 + z1) / 2), odd = n % 2;
+      const l1 = proj(z1, -WALL), l0 = proj(z0, -WALL), r1 = proj(z1, WALL), r0 = proj(z0, WALL);
+      quad([l1.x, l1.y], [r1.x, r1.y], [r0.x, r0.y], [l0.x, l0.y], shade(odd ? [58, 54, 50] : [48, 44, 41], f));          // floor tiles
+      quad([l1.x, l1.yc], [r1.x, r1.yc], [r0.x, r0.yc], [l0.x, l0.yc], shade(odd ? [34, 28, 30] : [28, 23, 25], f));      // ceiling
+      quad([l1.x, l1.y], [l1.x, l1.yc], [l0.x, l0.yc], [l0.x, l0.y], shade(odd ? [92, 70, 58] : [80, 60, 50], f));        // left wall
+      quad([r1.x, r1.y], [r1.x, r1.yc], [r0.x, r0.yc], [r0.x, r0.y], shade(odd ? [80, 60, 50] : [92, 70, 58], f));        // right wall
+      const a1 = proj(z1, lane[0]), b1 = proj(z1, lane[1]), a0 = proj(z0, lane[0]), b0 = proj(z0, lane[1]);
+      quad([a1.x, a1.y], [b1.x, b1.y], [b0.x, b0.y], [a0.x, a0.y], strict ? `rgba(182,227,76,${(odd ? .3 : .22) * f})` : `rgba(56,208,224,${(odd ? .2 : .14) * f})`);
+      if (n % 4 === 0) {   // torches on both walls
+        for (const w of [l1, r1]) {
+          const ty = w.yc + (w.y - w.yc) * .35, fl = 1 + .15 * Math.sin(now / 70 + n);
+          g.globalAlpha = .25 * f; g.fillStyle = '#ff9a3c'; g.beginPath(); g.arc(w.x, ty, w.k * .12 * fl, 0, 7); g.fill();
+          g.globalAlpha = f; g.fillStyle = '#ffd27a'; g.fillRect(w.x - w.k * .012, ty - w.k * .025 * fl, w.k * .024, w.k * .035 * fl);
+          g.globalAlpha = 1;
+        }
+      }
+    }
+    // ---- things in the corridor, far to near ----
+    const things = [];
+    for (const it of CG.items) things.push({ dz: it.z - CG.D, it });
+    for (const f of CG.balls) things.push({ dz: f.z - CG.D, ball: f });
+    for (const f of CG.foes) things.push({ dz: f.z - CG.D, foe: f });
+    if (CG.boss) things.push({ dz: CG.boss.z - CG.D, boss: CG.boss });
+    things.sort((a, b2) => b2.dz - a.dz);
+    for (const t of things) {
+      if (t.dz > CFAR || t.dz < .5) continue;
+      const f = fog(t.dz); g.globalAlpha = f;
+      if (t.it) {
+        const p = proj(t.dz, t.it.lat);
+        if (t.it.kind === 'gem') { const r = p.k * .05, y = p.y - p.k * .1 - Math.abs(Math.sin(now / 250 + t.it.z)) * p.k * .04; g.fillStyle = '#38d0e0'; g.beginPath(); g.moveTo(p.x, y - r); g.lineTo(p.x + r * .7, y); g.lineTo(p.x, y + r); g.lineTo(p.x - r * .7, y); g.fill(); }
+        else { g.fillStyle = (now / 120 | 0) % 2 ? '#ff4d6d' : '#ffffff'; g.beginPath(); g.arc(p.x, p.y - p.k * .2, p.k * .08, 0, 7); g.fill(); }
+      } else if (t.ball) {
+        const p = proj(t.dz, t.ball.lat), y = p.y - p.k * .4;
+        g.fillStyle = '#ff5a1f'; g.beginPath(); g.arc(p.x, y, p.k * .09, 0, 7); g.fill();
+        g.fillStyle = '#ffd27a'; g.beginPath(); g.arc(p.x, y, p.k * .045, 0, 7); g.fill();
+      } else if (t.foe) {
+        const F = t.foe, p = proj(t.dz, F.lat + Math.sin(F.ph) * .03), s = Math.max(1, Math.round(p.k * .05));
+        sprite(g, CSPR.crawler, p.x, p.y - 5 * s, s, F.flash > 0 ? '#ffffff' : F.hp > 1 ? '#9b3d2e' : '#c8553d');
+        g.fillStyle = '#fab219'; g.fillRect(Math.round(p.x - s), Math.round(p.y - 7 * s), s * 2, s);   // one glowing eye
+      } else if (t.boss) {
+        const B = t.boss, p = proj(t.dz, B.lat), s = Math.max(2, Math.round(p.k * .065));
+        sprite(g, CSPR.golem, p.x, p.y - 6 * s, s, B.flash > 0 ? '#c3c6cc' : '#6b6f78');
+        const pulse = .6 + .4 * Math.sin(now / 150);
+        g.fillStyle = `rgba(255,122,69,${pulse})`; g.fillRect(Math.round(p.x - s), Math.round(p.y - 6 * s - s * 1.5), s * 2, s * 2);   // furnace core
+        g.fillStyle = '#ff7a45'; g.fillRect(Math.round(p.x - s * 3), Math.round(p.y - 6 * s - s * 3.5), s, s); g.fillRect(Math.round(p.x + s * 2), Math.round(p.y - 6 * s - s * 3.5), s, s);   // eyes
+      }
+      g.globalAlpha = 1;
+    }
+    // ---- tracer, sparks, blaster ----
+    const gx = W / 2 + Math.sin(CG.bob) * W * .015, gy = H + Math.abs(Math.cos(CG.bob)) * H * .02, gs = Math.min(W, H * 1.6) * .14;
+    if (CG.tracer && CG.tracer.life > 0) { g.strokeStyle = CG.rage > 0 ? '#ff4d6d' : '#b6e34c'; g.lineWidth = 2; g.beginPath(); g.moveTo(gx, gy - gs * 1.3); g.lineTo(CG.tracer.x, CG.tracer.y); g.stroke(); CG.tracer.life -= dt; }
+    for (const e of SG.boom) { g.globalAlpha = Math.max(0, e.life); g.fillStyle = e.c; g.fillRect(e.x, e.y, px, px); }
+    g.globalAlpha = 1;
+    if (CG.flash > 0) { g.fillStyle = '#fff6c2'; g.beginPath(); g.arc(gx, gy - gs * 1.35, gs * .35, 0, 7); g.fill(); }
+    g.fillStyle = '#2b2f36'; g.beginPath(); g.moveTo(gx - gs * .55, H); g.lineTo(gx - gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .55, H); g.fill();   // barrel
+    g.fillStyle = '#4a5060'; g.fillRect(gx - gs * .22, gy - gs * 1.3, gs * .44, gs * .25);
+    g.fillStyle = CG.rage > 0 ? '#ff4d6d' : onP && running ? '#b6e34c' : '#38d0e0';   // glowing coils
+    for (let i = 0; i < 3; i++) g.fillRect(gx - gs * .38 + i * gs * .02, gy - gs * (.9 - i * .28), gs * (.76 - i * .04), gs * .08);
+    // crosshair
+    g.strokeStyle = onP && running ? '#b6e34c' : 'rgba(255,255,255,.6)'; g.lineWidth = 2; const ch = hz + rows * .06, cs = px * 3;
+    g.beginPath(); g.moveTo(W / 2 - cs, ch); g.lineTo(W / 2 - cs / 3, ch); g.moveTo(W / 2 + cs / 3, ch); g.lineTo(W / 2 + cs, ch); g.moveTo(W / 2, ch - cs); g.lineTo(W / 2, ch - cs / 3); g.moveTo(W / 2, ch + cs / 3); g.lineTo(W / 2, ch + cs); g.stroke();
+    if (CG.hit > 0) { g.fillStyle = `rgba(255,60,30,${CG.hit * .6})`; g.fillRect(0, 0, W, H); }
+    if (CG.rage > 0) { g.strokeStyle = 'rgba(255,77,109,.5)'; g.lineWidth = px * 3; g.strokeRect(0, 0, W, H); }
+    // ---- labels + HUD ----
+    g.font = `${Math.max(7, px * 3)}px "Press Start 2P", monospace`; g.textAlign = 'center';
+    const lp = proj(2.4, (lane[0] + lane[1]) / 2);
+    g.fillStyle = strict ? '#b6e34c' : '#38d0e0'; g.fillText(strict ? `${band[0]}-${band[1]} RPM` : 'FREE CADENCE', lp.x, lp.y - 4);
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.textAlign = 'left'; g.fillText('◄ SLOW', 6, H - 8 - px * 12); g.textAlign = 'right'; g.fillText('FAST ►', W - 6, H - 8 - px * 12); g.textAlign = 'left';
+    if (CG.boss) {
+      const B = CG.boss, bw = W * .4, bx = (W - bw) / 2, by = H * .06;
+      g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by, bw, px * 2); g.fillStyle = '#ff7a45'; g.fillRect(bx, by, bw * B.hp / B.max, px * 2);
+      g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('FURNACE GOLEM', W / 2, by - 4); g.textAlign = 'left';
+    }
+    g.fillStyle = '#ffffff'; g.fillText('ARMOUR', 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < CG.armour ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
+    if (CG.rage > 0) { g.fillStyle = '#ff4d6d'; g.fillText(`RAGE ${Math.ceil(CG.rage)}`, 6, H - 8 - px * 6); }
+    pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, H * .3 - a * px * 12); }
+    g.globalAlpha = 1; g.textAlign = 'left';
+    g.fillStyle = 'rgba(0,0,0,.15)'; for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
   }
 
   // ================= SPACE RAID (original retro shooter) =================
