@@ -84,7 +84,7 @@
     padding: calc(6px + env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); }
   .panel { background: rgba(7, 9, 12, .66); border: 1px solid rgba(255, 255, 255, .09); border-radius: 10px; padding: 5px; min-width: 0; }
   .nums { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto auto; gap: 2px 4px; padding: 3px; }
-  .plan { grid-column: 2; grid-row: 1; display: grid; gap: 3px; padding: 6px 8px; }
+  .plan { grid-column: 2; grid-row: 1; justify-self: end; width: min(100%, clamp(140px, calc(var(--u) * 40), 250px)); display: grid; gap: 2px; padding: 4px 6px; }
   .mid { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .score { font: clamp(11px, calc(var(--u) * 3.4), 18px)/1.5 var(--arcade); color: #fff; text-shadow: 0 2px 0 #000; }
   .score small { display: block; font-size: 9px; color: var(--accent); }
@@ -122,14 +122,14 @@
   .n.c .v { color: var(--cad); }
   /* The plan: this block and time left, next block, a progress bar, the mini workout chart, and the totals */
   .blk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; }
-  .blk .name { font: 700 clamp(11px, calc(var(--u) * 3.2), 18px)/1.15 var(--num); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .blk .next { font-size: clamp(9px, calc(var(--u) * 2.5), 13px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 clamp(18px, calc(var(--u) * 6.5), 40px)/1 var(--num); font-variant-numeric: tabular-nums; }
-  .blkbar { height: 4px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
+  .blk .name { font: 700 clamp(10px, calc(var(--u) * 2.7), 15px)/1.15 var(--num); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk .next { font-size: clamp(8px, calc(var(--u) * 2.2), 12px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 clamp(16px, calc(var(--u) * 5.2), 32px)/1 var(--num); font-variant-numeric: tabular-nums; }
+  .blkbar { height: 3px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
   .blkbar i { display: block; height: 100%; background: var(--accent); width: 0; }
-  .prof { position: relative; height: clamp(34px, calc(var(--u) * 13), 90px); }
+  .prof { position: relative; height: clamp(26px, calc(var(--u) * 8), 60px); }
   .prof canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .elapsed { font: 600 clamp(9px, calc(var(--u) * 2.5), 13px) var(--num); color: var(--muted); letter-spacing: .03em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; }
+  .elapsed { font: 600 clamp(8px, calc(var(--u) * 2.2), 12px) var(--num); color: var(--muted); letter-spacing: .03em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; }
   /* Controls: hidden while you ride; tap the screen to show them (always shown before the start and when paused) */
   .ctl { position: absolute; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1.3fr .8fr .8fr 1fr 1fr; gap: 6px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75) 35%);
     padding: 14px max(10px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
@@ -138,11 +138,11 @@
   .ctl .end.arm { background: var(--critical); border-color: var(--critical); }
   /* Landscape (the script adds .land when the screen is wider than tall, or when the ride is turned sideways):
      numbers across the top left, score in the middle, plan top right. */
-  #ride.land .htop { grid-template-columns: auto minmax(0, 1fr) minmax(0, 30%); }
+  #ride.land .htop { grid-template-columns: auto minmax(0, 1fr) auto; }
   #ride.land .plan { grid-column: 3; }
   #ride.land .mid { grid-column: 2; grid-row: 1; flex-direction: column; align-items: center; text-align: center; }
   #ride.land .chips { justify-content: center; }
-  #ride.land .prof { height: clamp(30px, calc(var(--u) * 9), 80px); }
+  #ride.land .prof { height: clamp(24px, calc(var(--u) * 7), 56px); }
   /* Sideways: when the phone stays upright (rotation lock, or the browser won't turn), draw the ride screen turned
      a quarter turn so it reads with the phone on its side. .flip turns it the other way. */
   #ride.rot { position: fixed; top: 0; left: 0; width: var(--vh); height: var(--vw); transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
@@ -290,7 +290,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v9 (compact stats)';
+  const VERSION = 'Ride app 7 Dec v10 (compact plan)';
 
   // ---------- small helpers ----------
   const store = {
