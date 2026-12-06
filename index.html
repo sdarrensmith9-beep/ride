@@ -80,10 +80,10 @@
   .game { position: absolute; inset: 0; overflow: hidden; background: #07090c; }
   .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .hud { position: absolute; inset: 0; pointer-events: none; }
-  .htop { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: start;
+  .htop { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; align-items: start;
     padding: calc(6px + env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); }
   .panel { background: rgba(7, 9, 12, .66); border: 1px solid rgba(255, 255, 255, .09); border-radius: 10px; padding: 5px; min-width: 0; }
-  .nums { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: 1fr; gap: 4px; }
+  .nums { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto auto; gap: 2px 4px; padding: 3px; }
   .plan { grid-column: 2; grid-row: 1; display: grid; gap: 3px; padding: 6px 8px; }
   .mid { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .score { font: clamp(11px, calc(var(--u) * 3.4), 18px)/1.5 var(--arcade); color: #fff; text-shadow: 0 2px 0 #000; }
@@ -97,28 +97,28 @@
   .banner { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font: 10px/1.5 var(--arcade); color: #fff; background: rgba(0,0,0,.7); padding: 8px 12px; border-radius: 6px; white-space: nowrap; }
   .banner:empty { display: none; }
   #ride.ctlon .banner { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
-  /* Live numbers: power (with target), cadence, heart rate */
-  .n { background: rgba(255, 255, 255, .04); border-radius: 7px; padding: 4px 7px; min-width: 0; }
-  .n .l { font-size: clamp(9px, calc(var(--u) * 2.5), 13px); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .n .l b { color: var(--ink-2); font-weight: 700; letter-spacing: 0; }
-  .n .l b small { font-size: inherit; margin-left: 1px; }
-  .n .v { font: 700 clamp(18px, calc(var(--u) * 7), 46px)/1.05 var(--num); font-variant-numeric: tabular-nums; }
-  .n .v small { font: 500 .42em var(--num); color: var(--muted); margin-left: 2px; }
-  /* In-zone indicator: outline + gauge (band = target range, white tick = you) + one-line instruction */
-  .n { transition: box-shadow .25s, background-color .25s; }
-  .n .g { position: relative; height: 6px; background: rgba(255, 255, 255, .12); border-radius: 3px; margin-top: 4px; }
-  .n .g .band { position: absolute; top: 0; bottom: 0; background: rgba(182, 227, 76, .45); border-radius: 3px; }
-  .n .g .mk { position: absolute; top: -3px; width: 4px; height: 12px; margin-left: -2px; background: #fff; border-radius: 2px; transition: left .4s; }
-  .n .st { font: 600 clamp(8px, calc(var(--u) * 2.3), 12px)/1.2 var(--text); letter-spacing: .05em; text-transform: uppercase; margin-top: 3px; color: var(--muted); min-height: 1.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .n.in { box-shadow: inset 0 0 0 2px var(--accent); background-color: rgba(28, 36, 20, .85); }
-  .n.in .st { color: var(--accent); }
+  /* Live numbers, Zwift-style: big numbers with small units, no labels. Power (with the target) across the top,
+     cadence (with its rpm range) and heart rate under it. A thin gauge under power and cadence (band = target,
+     white tick = you), and the box outline turns green / orange / blue for in / low / high. */
+  .n { border-radius: 7px; padding: 2px 6px 4px; min-width: 0; transition: box-shadow .25s, background-color .25s; }
+  .n.p { grid-column: 1 / -1; }
+  .n .row { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+  .n .v { font: 700 clamp(16px, calc(var(--u) * 5.6), 36px)/1 var(--num); font-variant-numeric: tabular-nums; }
+  .n.p .v { font-size: clamp(22px, calc(var(--u) * 8.5), 54px); }
+  .n .v small, .n .u { font: 600 clamp(9px, calc(var(--u) * 2.6), 15px) var(--num); color: var(--muted); margin-left: 1px; }
+  .n .tg { font: 600 clamp(10px, calc(var(--u) * 3), 18px) var(--num); color: var(--ink-2); margin-left: auto; padding-left: 6px; }
+  .n .tg small { font-size: .75em; color: var(--muted); margin-left: 1px; }
+  .n .tg:empty { display: none; }
+  .n .ic { font-size: clamp(10px, calc(var(--u) * 3), 18px); color: var(--hr); }
+  .n .g { position: relative; height: 4px; background: rgba(255, 255, 255, .14); border-radius: 2px; margin-top: 3px; }
+  .n .g .band { position: absolute; top: 0; bottom: 0; background: rgba(182, 227, 76, .5); border-radius: 2px; }
+  .n .g .mk { position: absolute; top: -3px; width: 3px; height: 10px; margin-left: -1.5px; background: #fff; border-radius: 2px; transition: left .4s; }
+  .n .st { display: none; }   /* the ON TARGET / PUSH and RPM chips already say this */
+  .n.in { box-shadow: inset 0 0 0 2px var(--accent); background-color: rgba(28, 36, 20, .7); }
   .n.lo { box-shadow: inset 0 0 0 2px var(--warning); }
-  .n.lo .st { color: var(--warning); }
   .n.hi { box-shadow: inset 0 0 0 2px var(--cad); }
-  .n.hi .st { color: var(--cad); }
   .n.p .v { color: var(--accent); }
   .n.h .v { color: var(--hr); }
-  #ride:not(.land) .n.h { display: flex; justify-content: space-between; align-items: center; gap: 6px; }   /* portrait: HR on one line */
   .n.c .v { color: var(--cad); }
   /* The plan: this block and time left, next block, a progress bar, the mini workout chart, and the totals */
   .blk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; }
@@ -138,8 +138,7 @@
   .ctl .end.arm { background: var(--critical); border-color: var(--critical); }
   /* Landscape (the script adds .land when the screen is wider than tall, or when the ride is turned sideways):
      numbers across the top left, score in the middle, plan top right. */
-  #ride.land .htop { grid-template-columns: minmax(0, 36%) minmax(0, 1fr) minmax(0, 30%); }
-  #ride.land .nums { grid-template-columns: 1fr 1fr .8fr; }
+  #ride.land .htop { grid-template-columns: auto minmax(0, 1fr) minmax(0, 30%); }
   #ride.land .plan { grid-column: 3; }
   #ride.land .mid { grid-column: 2; grid-row: 1; flex-direction: column; align-items: center; text-align: center; }
   #ride.land .chips { justify-content: center; }
@@ -238,9 +237,9 @@
     <div class="hud">
       <div class="htop" id="htop">
         <div class="panel nums">
-          <div class="n p" id="tP"><div class="l">Power → <b id="rT">–</b></div><div class="v" id="rP">–<small>W</small></div><div class="g"><i class="band" id="gPb"></i><i class="mk" id="gPm"></i></div><div class="st" id="sP"></div></div>
-          <div class="n c" id="tC"><div class="l" id="lC">Cadence</div><div class="v" id="rC">–</div><div class="g"><i class="band" id="gCb"></i><i class="mk" id="gCm"></i></div><div class="st" id="sC"></div></div>
-          <div class="n h"><div class="l">Heart rate</div><div class="v" id="rH">–</div></div>
+          <div class="n p" id="tP"><div class="row"><span class="v" id="rP">–<small>W</small></span><span class="tg">▸ <span id="rT">–</span></span></div><div class="g"><i class="band" id="gPb"></i><i class="mk" id="gPm"></i></div><div class="st" id="sP"></div></div>
+          <div class="n c" id="tC"><div class="row"><span class="v" id="rC">–</span><span class="u">rpm</span><span class="tg" id="lC"></span></div><div class="g"><i class="band" id="gCb"></i><i class="mk" id="gCm"></i></div><div class="st" id="sC"></div></div>
+          <div class="n h"><div class="row"><span class="ic">♥</span><span class="v" id="rH">–</span><span class="u">bpm</span></div></div>
         </div>
         <div class="mid">
           <div class="score"><span id="score">0</span><small id="mult">x1</small></div>
@@ -291,7 +290,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v8 (full-screen game)';
+  const VERSION = 'Ride app 7 Dec v9 (compact stats)';
 
   // ---------- small helpers ----------
   const store = {
@@ -641,7 +640,7 @@
     zone('P', live && tgt ? P : null, tgt ? tgt - tol : null, tgt ? tgt + tol : null, tgt ? tgt * .6 : 0, tgt ? tgt * 1.4 : 1,
       ['Low · push a bit', 'In zone', 'High · ease off'], tgt ? '' : 'Free ride');
     const rpm = b.rpm && b.rpm[0] ? [b.rpm[0], b.rpm[1] && b.rpm[1] > b.rpm[0] ? b.rpm[1] : b.rpm[0] + 5] : null;
-    $('lC').innerHTML = rpm ? `RPM → <b>${rpm[0]}–${rpm[1]}</b>` : 'Cadence';
+    $('lC').textContent = rpm ? `${rpm[0]}–${rpm[1]}` : '';
     zone('C', live && rpm ? Math.round(R.cadS) : null, rpm ? rpm[0] : null, rpm ? rpm[1] : null, 50, 120,
       ['Low · spin faster', 'In zone', 'High · spin slower'], rpm ? '' : 'No cadence target');
     const c2 = $('chip2');
