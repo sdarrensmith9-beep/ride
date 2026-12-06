@@ -73,71 +73,85 @@
   .ok { color: var(--accent); }
   .bad { color: var(--critical); }
 
-  /* ---- Ride screen ---- */
-  #ride { height: 100%; height: 100dvh; min-height: 0; overflow: hidden; padding: 0; display: grid; grid-template-rows: minmax(180px, 42%) auto auto 1fr auto; }
-  .game { position: relative; overflow: hidden; background: #07090c; min-height: 0; }
+  /* ---- Ride screen: the game fills the whole screen. Live numbers sit top left, a small plan top right, score and
+     chips between them (landscape) or under them (portrait). Controls slide up when you tap the screen.
+     Sizes scale with --u = 1% of the ride screen's shorter side (set by layoutRide). ---- */
+  #ride { position: relative; height: 100%; height: 100dvh; min-height: 0; overflow: hidden; padding: 0; --u: calc(var(--rm, 390px) / 100); }
+  .game { position: absolute; inset: 0; overflow: hidden; background: #07090c; }
   .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .hud { position: absolute; inset: 0; pointer-events: none; padding: calc(10px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 10px max(12px, env(safe-area-inset-left, 0px)); }
-  .hud .score { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); font: 14px/1.6 var(--arcade); color: #fff; text-shadow: 0 2px 0 #000; }
-  .hud .score small { display: block; font-size: 9px; color: var(--accent); }
-  .hud .chip { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); font: 10px/1 var(--arcade); padding: 8px 10px; border-radius: 6px; background: rgba(0,0,0,.55); color: var(--muted); }
-  .hud .chip.hit { color: #111; background: var(--accent); box-shadow: 0 0 18px rgba(182,227,76,.6); }
-  .hud .chip.low { color: #111; background: var(--warning); }
-  .hud .chip.high { color: #111; background: var(--cad); }
-  .hud .banner { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font: 10px/1.5 var(--arcade); color: #fff; background: rgba(0,0,0,.6); padding: 8px 12px; border-radius: 6px; white-space: nowrap; }
-  .hud .banner:empty { display: none; }
-  .nums { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); }
-  .n { background: var(--surface); border-radius: 12px; padding: 8px 10px; min-width: 0; }
-  .n .l { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  .n .v { font: 700 clamp(30px, 9vw, 64px)/1 var(--num); font-variant-numeric: tabular-nums; }
-  .n .v small { font: 500 14px var(--num); color: var(--muted); margin-left: 3px; }
+  .hud { position: absolute; inset: 0; pointer-events: none; }
+  .htop { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: start;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); }
+  .panel { background: rgba(7, 9, 12, .66); border: 1px solid rgba(255, 255, 255, .09); border-radius: 10px; padding: 5px; min-width: 0; }
+  .nums { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: 1fr; gap: 4px; }
+  .plan { grid-column: 2; grid-row: 1; display: grid; gap: 3px; padding: 6px 8px; }
+  .mid { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .score { font: clamp(11px, calc(var(--u) * 3.4), 18px)/1.5 var(--arcade); color: #fff; text-shadow: 0 2px 0 #000; }
+  .score small { display: block; font-size: 9px; color: var(--accent); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { font: 10px/1 var(--arcade); padding: 7px 9px; border-radius: 6px; background: rgba(0,0,0,.55); color: var(--muted); white-space: nowrap; }
+  .chip.hit { color: #111; background: var(--accent); box-shadow: 0 0 18px rgba(182,227,76,.6); }
+  .chip.low { color: #111; background: var(--warning); }
+  .chip.high { color: #111; background: var(--cad); }
+  .chip:empty { display: none; }
+  .banner { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); font: 10px/1.5 var(--arcade); color: #fff; background: rgba(0,0,0,.7); padding: 8px 12px; border-radius: 6px; white-space: nowrap; }
+  .banner:empty { display: none; }
+  #ride.ctlon .banner { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+  /* Live numbers: power (with target), cadence, heart rate */
+  .n { background: rgba(255, 255, 255, .04); border-radius: 7px; padding: 4px 7px; min-width: 0; }
+  .n .l { font-size: clamp(9px, calc(var(--u) * 2.5), 13px); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .n .l b { color: var(--ink-2); font-weight: 700; letter-spacing: 0; }
+  .n .l b small { font-size: inherit; margin-left: 1px; }
+  .n .v { font: 700 clamp(18px, calc(var(--u) * 7), 46px)/1.05 var(--num); font-variant-numeric: tabular-nums; }
+  .n .v small { font: 500 .42em var(--num); color: var(--muted); margin-left: 2px; }
   /* In-zone indicator: outline + gauge (band = target range, white tick = you) + one-line instruction */
   .n { transition: box-shadow .25s, background-color .25s; }
-  .n .g { position: relative; height: 8px; background: var(--surface-2); border-radius: 4px; margin-top: 6px; }
-  .n .g .band { position: absolute; top: 0; bottom: 0; background: rgba(182, 227, 76, .4); border-radius: 4px; }
-  .n .g .mk { position: absolute; top: -3px; width: 4px; height: 14px; margin-left: -2px; background: #fff; border-radius: 2px; transition: left .4s; }
-  .n .st { font: 600 11px/1.2 var(--text); letter-spacing: .06em; text-transform: uppercase; margin-top: 4px; color: var(--muted); min-height: 1.2em; }
-  .n.in { box-shadow: inset 0 0 0 3px var(--accent); background-color: #1c2414; }
+  .n .g { position: relative; height: 6px; background: rgba(255, 255, 255, .12); border-radius: 3px; margin-top: 4px; }
+  .n .g .band { position: absolute; top: 0; bottom: 0; background: rgba(182, 227, 76, .45); border-radius: 3px; }
+  .n .g .mk { position: absolute; top: -3px; width: 4px; height: 12px; margin-left: -2px; background: #fff; border-radius: 2px; transition: left .4s; }
+  .n .st { font: 600 clamp(8px, calc(var(--u) * 2.3), 12px)/1.2 var(--text); letter-spacing: .05em; text-transform: uppercase; margin-top: 3px; color: var(--muted); min-height: 1.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .n.in { box-shadow: inset 0 0 0 2px var(--accent); background-color: rgba(28, 36, 20, .85); }
   .n.in .st { color: var(--accent); }
-  .n.lo { box-shadow: inset 0 0 0 3px var(--warning); }
+  .n.lo { box-shadow: inset 0 0 0 2px var(--warning); }
   .n.lo .st { color: var(--warning); }
-  .n.hi { box-shadow: inset 0 0 0 3px var(--cad); }
+  .n.hi { box-shadow: inset 0 0 0 2px var(--cad); }
   .n.hi .st { color: var(--cad); }
-  .hud .chip.c2 { top: calc(44px + env(safe-area-inset-top, 0px)); }
-  .hud .chip.c2:empty { display: none; }
   .n.p .v { color: var(--accent); }
-  .n.tg .v { color: var(--ink-2); }
   .n.h .v { color: var(--hr); }
+  #ride:not(.land) .n.h { display: flex; justify-content: space-between; align-items: center; gap: 6px; }   /* portrait: HR on one line */
   .n.c .v { color: var(--cad); }
-  .blk { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: end; padding: 10px max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); }
-  .blk .name { font: 700 22px/1.1 var(--num); text-transform: uppercase; letter-spacing: .02em; }
-  .blk .next { font-size: 13px; color: var(--muted); }
-  .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 44px/1 var(--num); font-variant-numeric: tabular-nums; }
-  .blkbar { grid-column: 1 / -1; height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+  /* The plan: this block and time left, next block, a progress bar, the mini workout chart, and the totals */
+  .blk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; }
+  .blk .name { font: 700 clamp(11px, calc(var(--u) * 3.2), 18px)/1.15 var(--num); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk .next { font-size: clamp(9px, calc(var(--u) * 2.5), 13px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 clamp(18px, calc(var(--u) * 6.5), 40px)/1 var(--num); font-variant-numeric: tabular-nums; }
+  .blkbar { height: 4px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
   .blkbar i { display: block; height: 100%; background: var(--accent); width: 0; }
-  .prof { position: relative; min-height: 70px; margin: 10px max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); }
+  .prof { position: relative; height: clamp(34px, calc(var(--u) * 13), 90px); }
   .prof canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .ctl { display: grid; grid-template-columns: 1.3fr .8fr .8fr 1fr 1fr; gap: 8px; padding: 10px max(12px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
-  .ctl button { min-height: 52px; font-size: 14px; }
+  .elapsed { font: 600 clamp(9px, calc(var(--u) * 2.5), 13px) var(--num); color: var(--muted); letter-spacing: .03em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; }
+  /* Controls: hidden while you ride; tap the screen to show them (always shown before the start and when paused) */
+  .ctl { position: absolute; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1.3fr .8fr .8fr 1fr 1fr; gap: 6px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75) 35%);
+    padding: 14px max(10px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
+  #ride.ctlon .ctl { display: grid; }
+  .ctl button { min-height: 48px; font-size: 13px; padding: 6px 4px; }
   .ctl .end.arm { background: var(--critical); border-color: var(--critical); }
-  .elapsed { font: 600 13px var(--num); color: var(--muted); letter-spacing: .04em; font-variant-numeric: tabular-nums; padding: 4px max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px)); display: flex; justify-content: space-between; }
   /* Landscape (the script adds .land when the screen is wider than tall, or when the ride is turned sideways):
-     game on the left, numbers and controls on the right. Sized from the ride screen's own height (--rh). */
-  #ride.land { grid-template-columns: 58% 1fr; grid-template-rows: auto auto 1fr auto auto; }
-  #ride.land .game { grid-column: 1; grid-row: 1 / -1; }
-  #ride.land .nums { grid-template-columns: 1fr 1fr; gap: 6px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
-  #ride.land .n { padding: 6px 10px; }
-  #ride.land .n .v { font-size: clamp(24px, calc(var(--rh, 400px) * .09), 58px); }
-  #ride.land .blk .left { font-size: clamp(26px, calc(var(--rh, 400px) * .08), 44px); }
-  #ride.land .blk .name { font-size: 18px; }
-  #ride.land .prof { min-height: 40px; }
-  #ride.land .ctl { grid-template-columns: 1.3fr 1fr 1fr 1fr 1fr; gap: 6px; padding-top: 8px; }
-  #ride.land .ctl button { min-height: 44px; font-size: 12.5px; padding: 6px 4px; }
+     numbers across the top left, score in the middle, plan top right. */
+  #ride.land .htop { grid-template-columns: minmax(0, 36%) minmax(0, 1fr) minmax(0, 30%); }
+  #ride.land .nums { grid-template-columns: 1fr 1fr .8fr; }
+  #ride.land .plan { grid-column: 3; }
+  #ride.land .mid { grid-column: 2; grid-row: 1; flex-direction: column; align-items: center; text-align: center; }
+  #ride.land .chips { justify-content: center; }
+  #ride.land .prof { height: clamp(30px, calc(var(--u) * 9), 80px); }
   /* Sideways: when the phone stays upright (rotation lock, or the browser won't turn), draw the ride screen turned
      a quarter turn so it reads with the phone on its side. .flip turns it the other way. */
   #ride.rot { position: fixed; top: 0; left: 0; width: var(--vh); height: var(--vw); transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
   #ride.rot.flip { transform: rotate(-90deg) translateX(-100%); }
-  #ride.rot .hud, #ride.rot .nums, #ride.rot .blk, #ride.rot .elapsed, #ride.rot .ctl, #ride.rot .prof { padding-top: 8px; }
+  #ride.rot .htop { padding-top: 6px; }
+  #ride.rot .ctl { padding-bottom: 8px; }
+  #ride.rot.ctlon .banner { bottom: 74px; }
+  #ride.rot .banner { bottom: 12px; }
   #orientPick { grid-template-columns: 1fr 1fr 1fr; }
   #orientPick button { text-align: left; font-size: 14px; }
   #orientPick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
@@ -222,26 +236,30 @@
   <div class="game" id="game">
     <canvas id="cv"></canvas>
     <div class="hud">
-      <div class="score"><span id="score">0</span><small id="mult">x1</small></div>
-      <div class="chip" id="chip">READY</div>
-      <div class="chip c2" id="chip2"></div>
+      <div class="htop" id="htop">
+        <div class="panel nums">
+          <div class="n p" id="tP"><div class="l">Power → <b id="rT">–</b></div><div class="v" id="rP">–<small>W</small></div><div class="g"><i class="band" id="gPb"></i><i class="mk" id="gPm"></i></div><div class="st" id="sP"></div></div>
+          <div class="n c" id="tC"><div class="l" id="lC">Cadence</div><div class="v" id="rC">–</div><div class="g"><i class="band" id="gCb"></i><i class="mk" id="gCm"></i></div><div class="st" id="sC"></div></div>
+          <div class="n h"><div class="l">Heart rate</div><div class="v" id="rH">–</div></div>
+        </div>
+        <div class="mid">
+          <div class="score"><span id="score">0</span><small id="mult">x1</small></div>
+          <div class="chips"><div class="chip" id="chip">READY</div><div class="chip c2" id="chip2"></div></div>
+        </div>
+        <div class="panel plan">
+          <div class="blk">
+            <div class="name" id="bName">Warm-up</div>
+            <div class="next" id="bNext"></div>
+            <div class="left" id="bLeft">0:00</div>
+          </div>
+          <div class="blkbar"><i id="bBar"></i></div>
+          <div class="prof"><canvas id="pv"></canvas></div>
+          <div class="elapsed"><span id="eTime">0:00 / 0:00</span><span id="eScale">100%</span><span id="eDist">0.0 km</span></div>
+        </div>
+      </div>
       <div class="banner" id="banner"></div>
     </div>
   </div>
-  <div class="nums">
-    <div class="n p" id="tP"><div class="l">Power 3 s</div><div class="v" id="rP">–<small>W</small></div><div class="g"><i class="band" id="gPb"></i><i class="mk" id="gPm"></i></div><div class="st" id="sP"></div></div>
-    <div class="n tg"><div class="l">Target</div><div class="v" id="rT">–<small>W</small></div></div>
-    <div class="n h"><div class="l">Heart rate</div><div class="v" id="rH">–</div></div>
-    <div class="n c" id="tC"><div class="l" id="lC">Cadence</div><div class="v" id="rC">–</div><div class="g"><i class="band" id="gCb"></i><i class="mk" id="gCm"></i></div><div class="st" id="sC"></div></div>
-  </div>
-  <div class="blk">
-    <div class="name" id="bName">Warm-up</div>
-    <div class="next" id="bNext"></div>
-    <div class="left" id="bLeft">0:00</div>
-    <div class="blkbar"><i id="bBar"></i></div>
-  </div>
-  <div class="prof"><canvas id="pv"></canvas></div>
-  <div class="elapsed"><span id="eTime">0:00 / 0:00</span><span id="eScale">100%</span><span id="eDist">0.0 km</span></div>
   <div class="ctl">
     <button class="pause" id="bPause">Pause</button>
     <button id="bDown">−5%</button>
@@ -273,7 +291,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 5 Dec v7 (Crypt run)';
+  const VERSION = 'Ride app 7 Dec v8 (full-screen game)';
 
   // ---------- small helpers ----------
   const store = {
@@ -528,6 +546,7 @@
     resetSpace(); resetMoto(); resetCrypt(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${w.name}${R.demo ? ' (demo)' : ''}`);
     $('bPause').textContent = 'Pause'; $('banner').textContent = R.show ? 'DEMO MODE' : R.demo ? 'DEMO: NO TRAINER' : 'PEDAL TO START';
     if (!R.demo) store.set('active', { name: w.name, at: Date.now() });
+    R.ctlUntil = Date.now() + 6000; setCtl();
     requestAnimationFrame(frame);
   }
   // Demo rider: rides the plan by itself. Mostly on target, with a cadence drift every 25 s (shows the hazards and
@@ -622,14 +641,19 @@
     zone('P', live && tgt ? P : null, tgt ? tgt - tol : null, tgt ? tgt + tol : null, tgt ? tgt * .6 : 0, tgt ? tgt * 1.4 : 1,
       ['Low · push a bit', 'In zone', 'High · ease off'], tgt ? '' : 'Free ride');
     const rpm = b.rpm && b.rpm[0] ? [b.rpm[0], b.rpm[1] && b.rpm[1] > b.rpm[0] ? b.rpm[1] : b.rpm[0] + 5] : null;
-    $('lC').textContent = rpm ? `Cadence · ${rpm[0]}–${rpm[1]}` : 'Cadence';
+    $('lC').innerHTML = rpm ? `RPM → <b>${rpm[0]}–${rpm[1]}</b>` : 'Cadence';
     zone('C', live && rpm ? Math.round(R.cadS) : null, rpm ? rpm[0] : null, rpm ? rpm[1] : null, 50, 120,
       ['Low · spin faster', 'In zone', 'High · spin slower'], rpm ? '' : 'No cadence target');
     const c2 = $('chip2');
     if (live && rpm) { const c = R.cadS; c2.className = 'chip c2 ' + (c < rpm[0] ? 'low' : c > rpm[1] ? 'high' : 'hit'); c2.textContent = c < rpm[0] ? 'SPIN UP' : c > rpm[1] ? 'SPIN DOWN' : 'RPM OK'; }
     else c2.textContent = '';
-    drawProfile();
+    drawProfile(); measureHud(); setCtl();
   }
+  // Controls overlay: shown before the start, while paused, and for 6 s after a tap on the screen.
+  function setCtl() { if (R) $('ride').classList.toggle('ctlon', !R.startedAt || R.paused || R.autoPaused || Date.now() < R.ctlUntil); }
+  // Where the top panels end (canvas px), so the games keep their lanes and boss bars below them.
+  let HUDB = 0;
+  function measureHud() { const t = $('htop'); HUDB = t.offsetTop + t.offsetHeight; }
   // One indicator: tile outline (in / low / high), the target band on the gauge, the white tick for you, an instruction.
   function zone(k, val, lo, hi, min, max, words, idle) {
     const tile = $('t' + k), band = $(`g${k}b`), mk = $(`g${k}m`), st = $('s' + k);
@@ -683,7 +707,7 @@
     g.stroke();
     const cx = R.t / span * W; g.fillStyle = '#b6e34c'; g.fillRect(cx - 1, 0, 2, H);
     g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, y(1), W, 1);
-    g.fillStyle = '#8a8f98'; g.font = '10px Inter, system-ui'; g.fillText(`FTP ${FTP}`, 4, y(1) - 3);
+    if (y(1) > 14) { g.fillStyle = '#8a8f98'; g.font = '10px Inter, system-ui'; g.fillText(`FTP ${FTP}`, 4, y(1) - 3); }
   }
 
   // ================= CANVAS + LAYOUT =================
@@ -695,6 +719,7 @@
       const dpr = Math.min(2, devicePixelRatio || 1);
       CW = cv.clientWidth; CH = cv.clientHeight; cv.width = Math.round(CW * dpr); cv.height = Math.round(CH * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       stars = Array.from({ length: 70 }, () => [Math.random(), Math.random() * .55, Math.random() * 1.4 + .3]);
+      measureHud(); if (R) drawProfile();
     });
   }
   // Screen: 'auto' follows the phone; 'rotate'/'flip' turn the ride screen sideways while the phone reports portrait.
@@ -702,6 +727,7 @@
   function layoutRide() {
     const el = $('ride'), w = innerWidth, h = innerHeight, rot = ORIENT !== 'auto' && h > w;
     const root = document.documentElement.style; root.setProperty('--vw', w + 'px'); root.setProperty('--vh', h + 'px'); root.setProperty('--rh', (rot ? w : h) + 'px');
+    root.setProperty('--rm', Math.min(w, h) + 'px');
     el.classList.toggle('rot', rot); el.classList.toggle('flip', rot && ORIENT === 'flip');
     el.classList.toggle('land', rot || w / h >= 4 / 3);
     if (!el.hidden) sizeCanvases();
@@ -709,6 +735,9 @@
   addEventListener('resize', layoutRide);
   addEventListener('orientationchange', () => setTimeout(layoutRide, 250));
   function pop(text, color) { pops.push({ text, color, t: performance.now() }); }
+  // Boss bars and pop-up text sit just under the top panels.
+  const barY = (H, px) => Math.max(H * .06, HUDB + px * 4 + 10);
+  const popY = (H, px, f) => Math.max(H * f, HUDB + px * 16);
   function frame(now) {
     if (!R || $('ride').hidden) return;
     const dt = Math.min(.1, (now - lastF) / 1000); lastF = now;
@@ -897,7 +926,7 @@
     g.fillStyle = strict ? '#b6e34c' : '#38d0e0'; g.fillText(strict ? `${band[0]}-${band[1]} RPM` : 'FREE CADENCE', lp.x, lp.y - lp.k * 1.25);
     g.fillStyle = 'rgba(255,255,255,.45)'; g.textAlign = 'left'; g.fillText('◄ SLOW', 6, H - 8 - px * 12); g.textAlign = 'right'; g.fillText('FAST ►', W - 6, H - 8 - px * 12); g.textAlign = 'left';
     if (MG.boss) {
-      const B = MG.boss, bw = W * .4, bx = (W - bw) / 2, by = H * .06;
+      const B = MG.boss, bw = W * .4, bx = (W - bw) / 2, by = barY(H, px);
       g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by, bw, px * 2); g.fillStyle = '#ff4d6d'; g.fillRect(bx, by, bw * B.gap / B.max, px * 2);
       g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('GAP TO BOSS', W / 2, by - 4); g.textAlign = 'left';
     }
@@ -905,7 +934,7 @@
     if (MG.nitro > 0) { g.fillStyle = '#ff4dff'; g.fillText(`NITRO ${Math.ceil(MG.nitro)}`, 6, H - 8 - px * 6); }
     // pop-ups
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
-    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, H * .3 - a * px * 12); }
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12); }
     g.globalAlpha = 1; g.textAlign = 'left';
   }
 
@@ -1100,14 +1129,14 @@
     g.fillStyle = strict ? '#b6e34c' : '#38d0e0'; g.fillText(strict ? `${band[0]}-${band[1]} RPM` : 'FREE CADENCE', lp.x, lp.y - 4);
     g.fillStyle = 'rgba(255,255,255,.45)'; g.textAlign = 'left'; g.fillText('◄ SLOW', 6, H - 8 - px * 12); g.textAlign = 'right'; g.fillText('FAST ►', W - 6, H - 8 - px * 12); g.textAlign = 'left';
     if (CG.boss) {
-      const B = CG.boss, bw = W * .4, bx = (W - bw) / 2, by = H * .06;
+      const B = CG.boss, bw = W * .4, bx = (W - bw) / 2, by = barY(H, px);
       g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by, bw, px * 2); g.fillStyle = '#ff7a45'; g.fillRect(bx, by, bw * B.hp / B.max, px * 2);
       g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('FURNACE GOLEM', W / 2, by - 4); g.textAlign = 'left';
     }
     g.fillStyle = '#ffffff'; g.fillText('ARMOUR', 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < CG.armour ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
     if (CG.rage > 0) { g.fillStyle = '#ff4d6d'; g.fillText(`RAGE ${Math.ceil(CG.rage)}`, 6, H - 8 - px * 6); }
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
-    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, H * .3 - a * px * 12); }
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12); }
     g.globalAlpha = 1; g.textAlign = 'left';
     g.fillStyle = 'rgba(0,0,0,.15)'; for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
   }
@@ -1137,7 +1166,8 @@
   function addScore(n, text, color) { if (!R) return; R.score += n; if (text) pop(text, color); }
   function drawSpace(dt, running, now) {
     const W = CW, H = CH; if (!W) return;
-    const g = ctx, px = Math.max(2, Math.round(Math.min(W, H) / 120)), top = H * .12, bot = H * .9;
+    const g = ctx, px = Math.max(2, Math.round(Math.min(W, H) / 120)), bot = H * .9;
+    const top = Math.min(H * .45, Math.max(H * .12, HUDB + px * 12));   // keep the lanes clear of the top panels
     const yFor = rpm => top + (1 - (Math.max(55, Math.min(125, rpm)) - 60) / 60) * (bot - top);
     const bi = blockAt(R.t), b = R.blocks[bi], tgt = targetAt(R.t);
     const dm = R.demo ? demoRider(Date.now()) : null;
@@ -1239,7 +1269,7 @@
     for (const f of SG.foes) sprite(g, (now / 300 | 0) % 2 ? SPR.foeA : SPR.foeB, f.x, f.y, px, f.hp > 1 ? '#38d0e0' : '#ffffff');
     if (SG.boss) {
       const B = SG.boss; sprite(g, SPR.boss, B.x, B.y, px * 1.5 | 0 || px, '#ff4d6d');
-      const bw = W * .4, bx = (W - bw) / 2, by = H * .06;
+      const bw = W * .4, bx = (W - bw) / 2, by = barY(H, px);
       g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by, bw, px * 2); g.fillStyle = '#ff4d6d'; g.fillRect(bx, by, bw * B.hp / B.max, px * 2);
       g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('BOSS', W / 2, by - 4); g.textAlign = 'left';
     }
@@ -1256,7 +1286,7 @@
     if (SG.od > 0) { g.fillStyle = '#ff4dff'; g.fillText(`OVERDRIVE ${Math.ceil(SG.od)}`, 6, H - 8 - px * 6); }
     // pop-ups + scanlines
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
-    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, H * .32 - a * px * 12); }
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .32) - a * px * 12); }
     g.globalAlpha = 1; g.textAlign = 'left';
     g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
   }
@@ -1361,6 +1391,13 @@
     if (!R) return; const b = $('bEnd'), now = Date.now();
     if (now - R.endArm < 3000) { finishRide(); return; }
     R.endArm = now; b.classList.add('arm'); b.textContent = 'Tap again'; setTimeout(() => { b.classList.remove('arm'); b.textContent = 'End ride'; }, 3000);
+  });
+  // Tap the screen to show or hide the controls; using a control keeps them up for another 6 s.
+  $('ride').addEventListener('click', e => {
+    if (!R) return;
+    if (e.target.closest('.ctl')) R.ctlUntil = Date.now() + 6000;
+    else R.ctlUntil = $('ride').classList.contains('ctlon') && Date.now() < R.ctlUntil ? 0 : Date.now() + 6000;
+    setCtl();
   });
   $('upload').addEventListener('click', upload);
   $('doneHome').addEventListener('click', () => { R = null; RPE = null; renderRpe(); show('home'); renderPending(); });
