@@ -131,7 +131,7 @@
   .prof canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .elapsed { font: 600 clamp(8px, calc(var(--u) * 2.2), 12px) var(--num); color: var(--muted); letter-spacing: .03em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; }
   /* Controls: hidden while you ride; tap the screen to show them (always shown before the start and when paused) */
-  .ctl { position: absolute; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1.3fr .8fr .8fr 1fr 1fr; gap: 6px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75) 35%);
+  .ctl { position: absolute; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1.2fr .7fr .7fr 1fr 1fr 1fr; gap: 6px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75) 35%);
     padding: 14px max(10px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
   #ride.ctlon .ctl { display: grid; }
   .ctl button { min-height: 48px; font-size: 13px; padding: 6px 4px; }
@@ -151,9 +151,9 @@
   #ride.rot .ctl { padding-bottom: 8px; }
   #ride.rot.ctlon .banner { bottom: 74px; }
   #ride.rot .banner { bottom: 12px; }
-  #orientPick { grid-template-columns: 1fr 1fr 1fr; }
-  #orientPick button { text-align: left; font-size: 14px; }
-  #orientPick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
+  #orientPick, #soundPick { grid-template-columns: 1fr 1fr 1fr; }
+  #orientPick button, #soundPick button { text-align: left; font-size: 14px; }
+  #orientPick button[aria-pressed="true"], #soundPick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
   /* ---- Done ---- */
   .sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .sum div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
@@ -202,6 +202,14 @@
       <button type="button" data-o="flip" aria-pressed="false">Sideways ↺<br><span class="muted">other way round</span></button>
     </div>
     <p class="muted">"Turns with phone" needs Portrait Orientation Lock off (swipe down from the top right, tap the padlock). Use Sideways only if the phone still won't turn.</p>
+
+    <h2>5 · Sound</h2>
+    <div class="row2" id="soundPick">
+      <button type="button" data-s="all" aria-pressed="true">Effects + music<br><span class="muted">beat follows your cadence</span></button>
+      <button type="button" data-s="fx" aria-pressed="false">Effects only<br><span class="muted">no music</span></button>
+      <button type="button" data-s="off" aria-pressed="false">Off<br><span class="muted">silent</span></button>
+    </div>
+    <p class="muted">Also on the ride screen: tap the screen, then Sound. No sound on the iPhone? Check the silent switch on its side and the volume.</p>
 
     <button id="start" class="go" style="min-height:60px;font-size:18px" disabled>Start ride</button>
     <p class="muted" id="startNote">Pick a workout to start. ERG follows the plan block by block.</p>
@@ -264,6 +272,7 @@
     <button id="bDown">−5%</button>
     <button id="bUp">+5%</button>
     <button id="bSkip">Skip block</button>
+    <button id="bSnd">Sound</button>
     <button class="end" id="bEnd">End ride</button>
   </div>
 </section>
@@ -290,7 +299,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v10 (compact plan)';
+  const VERSION = 'Ride app 7 Dec v11 (sound)';
 
   // ---------- small helpers ----------
   const store = {
@@ -545,7 +554,7 @@
     resetSpace(); resetMoto(); resetCrypt(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${w.name}${R.demo ? ' (demo)' : ''}`);
     $('bPause').textContent = 'Pause'; $('banner').textContent = R.show ? 'DEMO MODE' : R.demo ? 'DEMO: NO TRAINER' : 'PEDAL TO START';
     if (!R.demo) store.set('active', { name: w.name, at: Date.now() });
-    R.ctlUntil = Date.now() + 6000; setCtl();
+    R.ctlUntil = Date.now() + 6000; setCtl(); sndUnlock(); AU.step = 0; AU.next = 0;
     requestAnimationFrame(frame);
   }
   // Demo rider: rides the plan by itself. Mostly on target, with a cadence drift every 25 s (shows the hazards and
@@ -599,6 +608,9 @@
       R.best = Math.max(R.best, R.streak);
       R.t++;
       const nbi = blockAt(R.t);
+      // Countdown beeps for the last 3 s of a block, and a higher tone as the next one starts.
+      if (nbi !== bi && R.t < R.total) sfx('go');
+      else if (R.blocks[bi + 1] && !R.w.open) { const left = b.t0 + b.s - R.t; if (left >= 1 && left <= 3) sfx('beep'); }
       if (nbi !== bi || R.t >= R.total) {
         const share = R.blockHits / b.s;
         if (share >= 0.8) { R.score += 100; pop('BLOCK CLEAR +100', '#b6e34c'); } else pop('BLOCK DONE', '#c3c6cc');
@@ -667,7 +679,7 @@
   }
   function finishRide() {
     if (!R || R.done) return;
-    R.done = true; BT.target = null; pushTarget(true);
+    R.done = true; BT.target = null; pushTarget(true); sfx('finish');
     const s = R.samples, n = s.length;
     const avg = k => n ? Math.round(s.reduce((a, x) => a + x[k], 0) / n) : 0;
     // NP: 30-s rolling average, 4th power mean.
@@ -709,6 +721,102 @@
     if (y(1) > 14) { g.fillStyle = '#8a8f98'; g.font = '10px Inter, system-ui'; g.fillText(`FTP ${FTP}`, 4, y(1) - 3); }
   }
 
+  // ================= SOUND (made in the browser with Web Audio; no sound files) =================
+  // SOUND: 'all' (effects + music), 'fx' (effects only) or 'off'. The music's beat follows your cadence (one kick
+  // per pedal stroke), adds hi-hats once the effort picks up, and a snare and lead line on hard blocks.
+  // Browsers only allow sound after a tap, so sndUnlock() runs on every tap (cheap once it's going).
+  let SOUND = store.get('sound', 'all');
+  const AU = { c: null, fx: null, mu: null, noise: null, last: {}, next: 0, step: 0 };
+  function sndUnlock() {
+    if (SOUND === 'off') return;
+    try {
+      if (!AU.c) {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        AU.c = new AC(); const m = AU.c.createGain(); m.gain.value = .8; m.connect(AU.c.destination);
+        AU.fx = AU.c.createGain(); AU.fx.gain.value = .35; AU.fx.connect(m);
+        AU.mu = AU.c.createGain(); AU.mu.gain.value = .16; AU.mu.connect(m);
+        const nb = AU.c.createBuffer(1, Math.round(AU.c.sampleRate * .5), AU.c.sampleRate), d = nb.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        AU.noise = nb;
+      }
+      if (AU.c.state !== 'running') AU.c.resume();
+    } catch (e) { log('Sound: ' + e.message); }
+  }
+  // One note: wave, start and end pitch (Hz), length (s), volume, delay (s), which mixer channel.
+  function tone(type, f0, f1, len, vol, at, out) {
+    const t = AU.c.currentTime + (at || 0), o = AU.c.createOscillator(), g = AU.c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + len);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    o.connect(g); g.connect(out || AU.fx); o.start(t); o.stop(t + len + .02);
+  }
+  // A burst of noise (explosions, hits, drums). hp = high-pass cut-off: higher = thinner.
+  function hiss(len, vol, at, out, hp) {
+    const t = AU.c.currentTime + (at || 0), s = AU.c.createBufferSource(), f = AU.c.createBiquadFilter(), g = AU.c.createGain();
+    s.buffer = AU.noise; f.type = 'highpass'; f.frequency.value = hp || 1000;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len);
+    s.connect(f); f.connect(g); g.connect(out || AU.fx); s.start(t); s.stop(t + len + .02);
+  }
+  const notes = (list, type, len, vol, gap) => list.forEach((f, i) => tone(type, f, f, i === list.length - 1 ? len * 2.5 : len, vol, i * gap));
+  const SFX = {
+    coin: () => { tone('square', 990, 990, .05, .45); tone('square', 1480, 1480, .09, .45, .05); },
+    shoot: () => tone('square', 1400, 320, .06, .12),
+    blast: () => { tone('sawtooth', 240, 90, .11, .22); hiss(.05, .15, 0, null, 2500); },
+    tick: () => hiss(.03, .25, 0, null, 3000),
+    kill: () => { hiss(.18, .6, 0, null, 400); tone('square', 600, 120, .18, .3); },
+    hurt: () => { hiss(.25, .7, 0, null, 200); tone('sawtooth', 200, 60, .3, .5); },
+    lose: () => notes([440, 330, 220, 110], 'square', .14, .45, .13),
+    life: () => notes([660, 880], 'triangle', .1, .6, .09),
+    power: () => notes([523, 659, 784, 1047, 1319], 'square', .07, .4, .06),
+    boss: () => { for (let i = 0; i < 3; i++) { tone('sawtooth', 300, 300, .18, .4, i * .4); tone('sawtooth', 220, 220, .18, .4, i * .4 + .2); } },
+    win: () => notes([523, 659, 784, 1047, 784, 1047], 'square', .11, .45, .11),
+    miss: () => notes([392, 349, 330], 'triangle', .18, .5, .18),
+    beep: () => tone('sine', 880, 880, .12, .7),
+    go: () => tone('sine', 1320, 1320, .35, .8),
+    clear: () => notes([784, 988, 1175], 'triangle', .12, .6, .08),
+    click: () => tone('square', 700, 700, .03, .3),
+    finish: () => notes([523, 659, 784, 1047, 1319, 1568], 'square', .13, .45, .12),
+  };
+  const GAP = { coin: .07, shoot: .12, blast: .1, tick: .09, hurt: .2, kill: .06 };   // shortest gap between repeats (s)
+  function sfx(name) {
+    if (SOUND === 'off' || !AU.c || AU.c.state !== 'running' || !SFX[name]) return;
+    const now = AU.c.currentTime; if (now - (AU.last[name] || 0) < (GAP[name] || 0)) return; AU.last[name] = now;
+    try { SFX[name](); } catch (e) {}
+  }
+  // A sound for each of the games' pop-up messages.
+  function popSound(t) {
+    sfx(/INCOMING|RIVAL BOSS|GOLEM!/.test(t) ? 'boss' : /\+500/.test(t) ? 'win' : /^(OVERDRIVE|NITRO|RAGE)$/.test(t) ? 'power'
+      : /\+50$/.test(t) ? 'kill' : /^(HIT|CONE|OIL|BURNED)!$/.test(t) ? 'hurt' : /DOWN$|SPUN OUT|BROKEN/.test(t) ? 'lose'
+      : /\+1$|STREAK$/.test(t) ? 'life' : /ESCAPED|GOT AWAY/.test(t) ? 'miss' : /BLOCK CLEAR/.test(t) ? 'clear'
+      : /SKIPPED|%$/.test(t) ? 'click' : '');
+  }
+  // Music: a 16-step loop per game (bass in semitones from the root, plus a lead arpeggio for hard blocks).
+  const SONG = {
+    space: { root: 110, wave: 'square', bass: [0, 0, 12, 0, 7, 0, 10, 12, 0, 0, 12, 0, 5, 7, 3, 5], arp: [0, 3, 7, 12, 15, 12, 7, 3] },
+    moto: { root: 82.41, wave: 'sawtooth', bass: [0, 12, 0, 12, 0, 12, 7, 12, 5, 17, 5, 17, 7, 19, 7, 19], arp: [0, 4, 7, 12, 16, 12, 7, 4] },
+    crypt: { root: 73.42, wave: 'sawtooth', bass: [0, 0, 1, 0, 0, 0, 3, 1, 0, 0, 7, 6, 5, 3, 1, 0], arp: [0, 1, 5, 7, 12, 7, 5, 1] },
+  };
+  const semi = (root, n) => root * Math.pow(2, n / 12);
+  function musicTick() {
+    if (SOUND !== 'all' || !AU.c || AU.c.state !== 'running' || !R || R.done || $('ride').hidden) return;
+    if (!(R.startedAt && !R.paused && !R.autoPaused)) { AU.next = 0; return; }   // silent while paused
+    const S = SONG[GAME] || SONG.space, b = R.blocks[blockAt(R.t)];
+    const hard = b.from != null && b.from >= .85, easy = b.from == null || b.from < .65;
+    const step = 30 / Math.max(60, Math.min(120, R.cadS || 90));   // two steps per pedal stroke
+    const now = AU.c.currentTime; if (AU.next < now) AU.next = now + .05;
+    while (AU.next < now + .25) {
+      const at = AU.next - now, i = AU.step % 16, n = S.bass[i];
+      tone(S.wave, semi(S.root, n), semi(S.root, n), step * .9, .5, at, AU.mu);
+      if (i % 2 === 0) tone('sine', 150, 40, .12, 1, at, AU.mu);              // kick: one per pedal stroke
+      else if (!easy) hiss(.04, .35, at, AU.mu, 6000);                        // hi-hat once the effort picks up
+      if (hard && (i === 4 || i === 12)) hiss(.12, .6, at, AU.mu, 1500);      // snare on hard blocks
+      if (hard) { const a = semi(S.root * 4, S.arp[i % 8]); tone('square', a, a, step * .6, .22, at, AU.mu); }
+      AU.next += step; AU.step++;
+    }
+  }
+  setInterval(musicTick, 60);
+  addEventListener('pointerdown', sndUnlock, true);
+  addEventListener('touchend', sndUnlock, true);
+
   // ================= CANVAS + LAYOUT =================
   const cv = $('cv'); let ctx = cv.getContext('2d'), CW = 0, CH = 0;
   let stars = [], pops = [], lastF = performance.now(), smoothT = 0;
@@ -733,7 +841,7 @@
   }
   addEventListener('resize', layoutRide);
   addEventListener('orientationchange', () => setTimeout(layoutRide, 250));
-  function pop(text, color) { pops.push({ text, color, t: performance.now() }); }
+  function pop(text, color) { pops.push({ text, color, t: performance.now() }); popSound(text); }
   // Boss bars and pop-up text sit just under the top panels.
   const barY = (H, px) => Math.max(H * .06, HUDB + px * 4 + 10);
   const popY = (H, px, f) => Math.max(H * f, HUDB + px * 16);
@@ -1011,7 +1119,7 @@
       // fire at the nearest thing lined up in front of you
       const rate = CG.rage > 0 ? 120 : 280;
       if (onP && CG.tFire > rate) {
-        CG.tFire = 0; CG.flash = .08;
+        CG.tFire = 0; CG.flash = .08; sfx('blast');
         let best = null, bz = 1e9;
         for (const f of CG.foes) { const dz = f.z - CG.D; if (f.hp > 0 && dz > 1.2 && dz < CFAR * .85 && Math.abs(f.lat - CG.lat) < .2 && dz < bz) { best = f; bz = dz; } }
         if (CG.boss) { const dz = CG.boss.z - CG.D; if (dz > 1.2 && Math.abs(CG.boss.lat - CG.lat) < .3 && dz < bz) { best = CG.boss; bz = dz; } }
@@ -1162,7 +1270,7 @@
     g.fillStyle = color;
     for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (rows[r][c] === '#') g.fillRect(x0 + c * px, y0 + r * px, px, px);
   }
-  function addScore(n, text, color) { if (!R) return; R.score += n; if (text) pop(text, color); }
+  function addScore(n, text, color) { if (!R) return; R.score += n; if (text) pop(text, color); else sfx(n <= 2 ? 'tick' : 'coin'); }
   function drawSpace(dt, running, now) {
     const W = CW, H = CH; if (!W) return;
     const g = ctx, px = Math.max(2, Math.round(Math.min(W, H) / 120)), bot = H * .9;
@@ -1208,7 +1316,7 @@
       // fire
       const rate = SG.od > 0 ? 130 : 300;
       if (onP && SG.tFire > rate) {
-        SG.tFire = 0;
+        SG.tFire = 0; sfx('shoot');
         for (const d of SG.od > 0 ? [-px * 4, 0, px * 4] : [0]) SG.shots.push({ x: sx + px * 6, y: SG.y + d });
       }
       SG.od = Math.max(0, SG.od - dt);
@@ -1382,6 +1490,16 @@
   function renderOrient() { for (const b of document.querySelectorAll('#orientPick button')) b.setAttribute('aria-pressed', b.dataset.o === ORIENT ? 'true' : 'false'); }
   for (const b of document.querySelectorAll('#orientPick button')) b.addEventListener('click', () => { ORIENT = b.dataset.o; store.set('orient', ORIENT); renderOrient(); layoutRide(); });
   renderOrient();
+  // Sound: home picker and the Sound button on the ride screen (cycles music → effects only → off).
+  const SND_LABEL = { all: '♪ Music', fx: '♪ Effects', off: 'Sound off' };
+  function setSound(v) { SOUND = v; store.set('sound', v); if (v !== 'off') { sndUnlock(); sfx('click'); } renderSound(); }
+  function renderSound() {
+    for (const b of document.querySelectorAll('#soundPick button')) b.setAttribute('aria-pressed', b.dataset.s === SOUND ? 'true' : 'false');
+    $('bSnd').textContent = SND_LABEL[SOUND] || 'Sound';
+  }
+  for (const b of document.querySelectorAll('#soundPick button')) b.addEventListener('click', () => setSound(b.dataset.s));
+  $('bSnd').addEventListener('click', () => setSound(SOUND === 'all' ? 'fx' : SOUND === 'fx' ? 'off' : 'all'));
+  renderSound();
   $('bPause').addEventListener('click', () => { if (!R) return; R.paused = !R.paused; $('bPause').textContent = R.paused ? 'Resume' : 'Pause'; $('banner').textContent = R.paused ? 'PAUSED' : ''; if (R.paused) { BT.target = null; pushTarget(true); } else { BT.sent = undefined; } });
   $('bDown').addEventListener('click', () => { if (R) { R.scale = Math.max(.5, +(R.scale - .05).toFixed(2)); pop(`${Math.round(R.scale * 100)}%`, '#38d0e0'); } });
   $('bUp').addEventListener('click', () => { if (R) { R.scale = Math.min(1.3, +(R.scale + .05).toFixed(2)); pop(`${Math.round(R.scale * 100)}%`, '#fab219'); } });
