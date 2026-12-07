@@ -80,11 +80,13 @@
   .game { position: absolute; inset: 0; overflow: hidden; background: #07090c; }
   .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .hud { position: absolute; inset: 0; pointer-events: none; }
-  .htop { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 8px; align-items: start;
+  .htop { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; align-items: start;
     padding: calc(6px + env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); }
-  .panel { background: rgba(7, 9, 12, .66); border: 1px solid rgba(255, 255, 255, .09); border-radius: 10px; padding: 5px; min-width: 0; }
-  .nums { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto auto; gap: 2px 4px; padding: 3px; }
-  .plan { grid-column: 2; grid-row: 1; justify-self: end; width: min(100%, clamp(170px, calc(var(--u) * 50), 320px)); display: grid; gap: 2px; padding: 4px 6px; }
+  /* The two corner boxes are the same size: same width (half each in portrait, a set width in landscape), and
+     stretched to the same height; the plan's mini chart grows to fill its box. */
+  .panel { background: rgba(7, 9, 12, .66); border: 1px solid rgba(255, 255, 255, .09); border-radius: 10px; padding: 5px; min-width: 0; align-self: stretch; }
+  .nums { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 2px 4px; padding: 3px; }
+  .plan { grid-column: 2; grid-row: 1; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 2px; padding: 4px 6px; }
   .mid { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .score { font: clamp(11px, calc(var(--u) * 3.4), 18px)/1.5 var(--arcade); color: #fff; text-shadow: 0 2px 0 #000; }
   .score small { display: block; font-size: 9px; color: var(--accent); }
@@ -140,7 +142,7 @@
   @media (prefers-reduced-motion: reduce) { .plan.cd3 .left, .plan.flash { animation: none; } }
   .blkbar { height: 3px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
   .blkbar i { display: block; height: 100%; background: var(--accent); width: 0; }
-  .prof { position: relative; height: clamp(32px, calc(var(--u) * 10), 76px); }
+  .prof { position: relative; min-height: clamp(24px, calc(var(--u) * 6), 50px); }
   .prof canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .elapsed { font: 600 clamp(9px, calc(var(--u) * 2.6), 14px) var(--num); color: var(--muted); letter-spacing: .03em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; }
   /* Controls: hidden while you ride; tap the screen to show them (always shown before the start and when paused) */
@@ -151,11 +153,12 @@
   .ctl .end.arm { background: var(--critical); border-color: var(--critical); }
   /* Landscape (the script adds .land when the screen is wider than tall, or when the ride is turned sideways):
      numbers across the top left, score in the middle, plan top right. */
+  @media (max-width: 560px) { #ride:not(.land) .n.c, #ride:not(.land) .n.h { grid-column: 1 / -1; } }   /* narrow portrait: one stat per line */
   #ride.land .htop { grid-template-columns: auto minmax(0, 1fr) auto; }
+  #ride.land .nums, #ride.land .plan { width: clamp(190px, calc(var(--u) * 53), 340px); }
   #ride.land .plan { grid-column: 3; }
   #ride.land .mid { grid-column: 2; grid-row: 1; flex-direction: column; align-items: center; text-align: center; }
   #ride.land .chips { justify-content: center; }
-  #ride.land .prof { height: clamp(30px, calc(var(--u) * 9), 70px); }
   /* Sideways: when the phone stays upright (rotation lock, or the browser won't turn), draw the ride screen turned
      a quarter turn so it reads with the phone on its side. .flip turns it the other way. */
   #ride.rot { position: fixed; top: 0; left: 0; width: var(--vh); height: var(--vw); transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
@@ -314,7 +317,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v15 (block countdown colours)';
+  const VERSION = 'Ride app 7 Dec v16 (matching corner boxes)';
 
   // ---------- small helpers ----------
   const store = {
