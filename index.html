@@ -125,6 +125,19 @@
   .blk .name { font: 700 clamp(11px, calc(var(--u) * 3.2), 18px)/1.15 var(--num); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .blk .next { font-size: clamp(9px, calc(var(--u) * 2.6), 14px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 clamp(20px, calc(var(--u) * 6.5), 40px)/1 var(--num); font-variant-numeric: tabular-nums; }
+  /* Countdown to the next block: amber at 30 s left, orange at 20, pulsing red at 10, with a flash at each step. */
+  .plan { transition: background-color .3s, box-shadow .3s; }
+  .plan .left { transition: color .3s; }
+  .plan.cd1 { box-shadow: inset 0 0 0 2px #fab219; background-color: rgba(70, 52, 6, .78); }
+  .plan.cd1 .left { color: #fab219; }
+  .plan.cd2 { box-shadow: inset 0 0 0 2px #ff7a45; background-color: rgba(78, 34, 14, .8); }
+  .plan.cd2 .left { color: #ff7a45; }
+  .plan.cd3 { box-shadow: inset 0 0 0 3px #ff4d4d; background-color: rgba(90, 14, 18, .82); }
+  .plan.cd3 .left { color: #ff6b6b; animation: cdpulse 1s ease-in-out infinite; }
+  .plan.flash { animation: cdflash .7s ease-out; }
+  @keyframes cdpulse { 50% { opacity: .45; } }
+  @keyframes cdflash { 0% { background-color: rgba(255, 255, 255, .55); transform: scale(1.06); } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .plan.cd3 .left, .plan.flash { animation: none; } }
   .blkbar { height: 3px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
   .blkbar i { display: block; height: 100%; background: var(--accent); width: 0; }
   .prof { position: relative; height: clamp(32px, calc(var(--u) * 10), 76px); }
@@ -255,7 +268,7 @@
           <div class="score"><span id="score">0</span><small id="mult">x1</small></div>
           <div class="chips"><div class="chip" id="chip">READY</div><div class="chip c2" id="chip2"></div></div>
         </div>
-        <div class="panel plan">
+        <div class="panel plan" id="plan">
           <div class="blk">
             <div class="name" id="bName">Warm-up</div>
             <div class="next" id="bNext"></div>
@@ -301,7 +314,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v14 (music per game)';
+  const VERSION = 'Ride app 7 Dec v15 (block countdown colours)';
 
   // ---------- small helpers ----------
   const store = {
@@ -557,6 +570,7 @@
     $('bPause').textContent = 'Pause'; $('banner').textContent = R.show ? 'DEMO MODE' : R.demo ? 'DEMO: NO TRAINER' : 'PEDAL TO START';
     if (!R.demo) store.set('active', { name: w.name, at: Date.now() });
     R.ctlUntil = Date.now() + 6000; setCtl(); sndUnlock(); AU.step = 0; AU.next = 0;
+    $('plan').classList.remove('cd1', 'cd2', 'cd3', 'flash');
     requestAnimationFrame(frame);
   }
   // Demo rider: rides the plan by itself. Mostly on target, with a cadence drift every 25 s (shows the hazards and
@@ -632,6 +646,15 @@
     $('bName').textContent = b.label + (b.rpm && b.rpm[0] ? ` · ${b.rpm[0]}${b.rpm[1] && b.rpm[1] !== b.rpm[0] ? '–' + b.rpm[1] : ''} rpm` : '');
     const left = R.w.open ? R.t : b.t0 + b.s - R.t;
     $('bLeft').textContent = fmt(left);
+    // Countdown colours at 30 / 20 / 10 s left (a step is skipped if the block is too short for it to mean anything).
+    let cd = 0;
+    if (!R.w.open) for (const [lvl, sec] of [[3, 10], [2, 20], [1, 30]]) if (left <= sec && b.s >= sec + 5) { cd = lvl; break; }
+    const pl = $('plan');
+    if (cd !== (R.cd || 0)) {
+      pl.classList.remove('cd1', 'cd2', 'cd3'); if (cd) pl.classList.add('cd' + cd);
+      if (cd > (R.cd || 0)) { pl.classList.remove('flash'); void pl.offsetWidth; pl.classList.add('flash'); }
+      R.cd = cd;
+    }
     $('bBar').style.width = `${Math.min(100, (R.t - b.t0) / b.s * 100)}%`;
     $('bNext').textContent = nb ? `Next: ${nb.label}${nb.from != null ? ' · ' + Math.round(nb.from * FTP * R.scale) + ' W' : ''}` : (R.w.open ? 'Tap End ride when you\'re done' : 'Last block');
     $('eTime').textContent = R.w.open ? fmt(R.t) : `${fmt(R.t)} / ${fmt(R.total)}`;
