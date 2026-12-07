@@ -317,7 +317,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v19 (chainsaw)';
+  const VERSION = 'Ride app 7 Dec v20 (omega cannon)';
 
   // ---------- small helpers ----------
   const store = {
@@ -826,6 +826,8 @@
     rocket: () => { hiss(.45, .35, 0, null, 900); tone('sawtooth', 180, 700, .3, .2); },
     bigboom: () => { hiss(.6, .9, 0, null, 80); tone('sine', 95, 28, .45, 1); },
     plasma: () => { tone('sine', 1700, 380, .11, .35); tone('square', 820, 210, .08, .14); },
+    charge: () => { tone('sine', 220, 1400, 1.4, .3); tone('triangle', 110, 700, 1.4, .2); },   // Omega charging whine
+    omega: () => { tone('sawtooth', 300, 60, .6, .5); tone('sine', 70, 30, .8, 1); hiss(.5, .5, 0, null, 600); },   // Omega launch
     saw: () => { const f = 95 + Math.random() * 25; tone('sawtooth', f, f * .9, .11, .3); tone('square', f * 2.02, f * 1.8, .09, .1); hiss(.09, .22, 0, null, 2500); },   // two-stroke buzz
     sting: () => { tone('sawtooth', 110, 98, .7, .5); tone('sawtooth', 155.6, 139, .7, .4); hiss(.35, .5, 0, null, 400); tone('square', 880, 830, .5, .12, .05); },   // ambush: low tritone stab
     wep: () => { tone('square', 300, 300, .03, .4); tone('square', 620, 620, .03, .4, .09); notes([523, 784, 1047], 'triangle', .06, .45, .06); },   // cock + chime
@@ -1173,7 +1175,7 @@
   // and the block's rpm range is the glowing floor strip. Holding target power fires your weapon at whatever is
   // straight ahead. Gems on the strip, fireballs flying down the sides, crawlers to blast, a RAGE orb every 45 s, and
   // on every hard block a furnace golem that only takes damage while you're on power and lined up with it.
-  // Weapons roll through as you ride: pistol, then crates for chainsaw, shotgun, chaingun, rockets and plasma (see WEP).
+  // Weapons roll through as you ride: pistol, then crates for chainsaw, shotgun, chaingun, rockets, plasma and the Omega cannon (see WEP).
   const CG = {};
   const CSPR = {
     crawler: ['#........#', '##......##', '.########.', '##########', '###....###', '##########', '.########.', '..######..', '.##.##.##.', '##..##..##'],
@@ -1181,7 +1183,7 @@
   };
   const CFAR = 40, SEG = 2;
   // Weapons: you start with the pistol; a weapon crate rolls down the corridor every 35 s and riding over it swaps
-  // to the next one (chainsaw → shotgun → chaingun → rockets → plasma → chainsaw …). If you miss a crate the same one comes back.
+  // to the next one (chainsaw → shotgun → chaingun → rockets → plasma → OMEGA → chainsaw …). If you miss a crate the same one comes back.
   // rate = ms between shots, dmg = damage per hit (crawlers have 2), aim = how far off-centre it still hits,
   // splash = rockets also hit anything within that depth of the target.
   const WEP = [
@@ -1191,11 +1193,14 @@
     { name: 'CHAINGUN', rate: 110, dmg: .45, aim: .2, col: '#fab219', snd: 'chaingun', fl: .3 },
     { name: 'ROCKETS', rate: 1000, dmg: 4, aim: .24, col: '#ff7a45', snd: 'rocket', fl: .45, splash: 2.5 },
     { name: 'PLASMA', rate: 180, dmg: .9, aim: .25, col: '#38d0e0', snd: 'plasma', fl: .32 },
+    // The last and biggest: charges for 3 s, then fires an energy ball that bursts into a green blast, wiping out
+    // every crawler and fireball in sight and tearing 15% off the golem.
+    { name: 'OMEGA', rate: 3000, dmg: 0, aim: 1, col: '#7dff5a', snd: 'omega', fl: .7, omega: true },
   ];
   function resetCrypt() {
     Object.assign(CG, { lat: null, D: 0, items: [], foes: [], balls: [], boss: null, bossBlock: -1, armour: 3, rage: 0, regen: 0, hit: 0,
       tG: 0, tB: 0, tF: 0, tFire: 0, tBig: 0, tBossFire: 0, clock: 0, flash: 0, tracer: null, bob: 0,
-      wep: 0, nextWep: 1, tW: 0, kick: 0, spin: 0, corners: [], nextCorner: 30 });
+      wep: 0, nextWep: 1, tW: 0, kick: 0, spin: 0, corners: [], nextCorner: 30, orb: null, nova: 0, charged: false });
   }
   // Corners: the corridor dog-legs left or right every 45–85 units. A corner moves the corridor sideways by a (in
   // corridor half-widths) over CLEN units, with a smooth S. The camera follows the corridor's heading, so you see
@@ -1206,7 +1211,7 @@
   const shade = (rgb, f) => `rgb(${Math.round(rgb[0] * f)},${Math.round(rgb[1] * f)},${Math.round(rgb[2] * f)})`;
   // The weapon in your hands, seen from behind (bottom centre of the screen). gs = size, glow = coil colour,
   // spin = chaingun barrel angle, loaded = rockets show a warhead when ready.
-  function drawGun(g, name, gx, gy, gs, H, glow, spin, loaded) {
+  function drawGun(g, name, gx, gy, gs, H, glow, spin, loaded, charge, now) {
     const R4 = (x0, y0, x1, y1, c) => { g.fillStyle = c; g.fillRect(gx + gs * x0, gy - gs * y1, gs * (x1 - x0), gs * (y1 - y0)); };   // x across, y up from gy
     const bottom = (H - gy) / gs + .05;
     if (name === 'PISTOL') {
@@ -1236,6 +1241,17 @@
       R4(.31, .5, .43, .8, '#2b2f36'); R4(.34, .72, .4, .78, '#ff4d4d');                                              // side sight
       g.fillStyle = '#151515'; g.beginPath(); g.ellipse(gx, gy - gs * 1.25, gs * .28, gs * .08, 0, 0, 7); g.fill();
       if (loaded) { g.fillStyle = '#d9412b'; g.beginPath(); g.ellipse(gx, gy - gs * 1.25, gs * .14, gs * .05, 0, 0, 7); g.fill(); }   // warhead
+    } else if (name === 'OMEGA') {   // big cannon: wide body, green vents, three prongs, an orb that grows as it charges
+      g.fillStyle = '#4a5262'; g.beginPath(); g.moveTo(gx - gs * .7, H); g.lineTo(gx - gs * .42, gy - gs * 1.05); g.lineTo(gx + gs * .42, gy - gs * 1.05); g.lineTo(gx + gs * .7, H); g.fill();
+      R4(-.42, .95, .42, 1.08, '#6b7486');
+      for (const x of [-.32, -.04, .24]) R4(x, 1.05, x + .08, 1.32, '#8a93a3');                                   // prongs
+      const v = .35 + .65 * charge;
+      for (let i = 0; i < 3; i++) R4(-.5 + i * .04, .3 + i * .22, .5 - i * .04, .36 + i * .22, `rgba(125,255,90,${v})`);   // vents light up as it charges
+      if (charge > .05) {
+        const r = gs * (.04 + .16 * charge) * (1 + .1 * Math.sin(now / 50));
+        g.shadowColor = '#7dff5a'; g.shadowBlur = 20 * charge; g.fillStyle = `rgba(125,255,90,${.4 + .5 * charge})`; g.beginPath(); g.arc(gx, gy - gs * 1.3, r * 1.5, 0, 7); g.fill();
+        g.fillStyle = '#d8ffcc'; g.beginPath(); g.arc(gx, gy - gs * 1.3, r * .7, 0, 7); g.fill(); g.shadowBlur = 0;
+      }
     } else {   // PLASMA: the glowing-coil rifle
       g.fillStyle = '#2b2f36'; g.beginPath(); g.moveTo(gx - gs * .55, H); g.lineTo(gx - gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .55, H); g.fill();
       R4(-.22, 1.05, .22, 1.3, '#4a5060');
@@ -1291,7 +1307,7 @@
       }
       for (const k of CG.corners) if (k.spawned && !k.sprung && CG.D > k.z + CLEN * .4) { k.sprung = true; if (CG.foes.some(f => f.wake === k.z + CLEN * .5 && f.hp > 0)) pop('AMBUSH!', '#ff4d6d'); }
       CG.tW += dt;
-      if (CG.tW > 35) { CG.tW = 0; CG.items.push({ z: CG.D + CFAR, lat: L(mid), kind: 'wep', w: CG.nextWep }); }   // weapon crate on the strip
+      if (CG.tW > (R.show ? 25 : 35)) { CG.tW = 0; CG.items.push({ z: CG.D + CFAR, lat: L(mid), kind: 'wep', w: CG.nextWep }); }   // weapon crate on the strip (quicker in Demo so people see the whole arsenal)
       if (CG.tF > 6 && !CG.boss) {
         CG.tF = 0; const lo = strict ? band[0] : 80, hi = strict ? band[1] : 100;
         for (let k = 0; k < 3; k++) CG.foes.push({ z: CG.D + CFAR - k * 4, lat: L(lo + Math.random() * (hi - lo)), hp: 2, ph: Math.random() * 6, flash: 0 });
@@ -1315,7 +1331,11 @@
       }
       // fire the current weapon at the nearest thing lined up in front of you (RAGE fires about twice as fast)
       const Wp = WEP[CG.wep], rate = Wp.rate * (CG.rage > 0 ? .45 : 1);
-      if (onP && CG.tFire > rate) {
+      if (Wp.omega) {
+        // charge (sound at halfway), fire the ball, it bursts about half a second later
+        if (onP && !CG.charged && CG.tFire > rate * .5) { CG.charged = true; sfx('charge'); }
+        if (onP && CG.tFire > rate) { CG.tFire = 0; CG.charged = false; CG.flash = .15; CG.kick = 1; sfx('omega'); CG.orb = { dz: 1.6, lat: CG.lat, t: 0 }; }
+      } else if (onP && CG.tFire > rate) {
         CG.tFire = 0; CG.flash = .08; CG.kick = 1; sfx(Wp.snd);
         let best = null, bz = 1e9;
         const reach = Wp.reach || CFAR * .85;   // the chainsaw only reaches things right in front of you
@@ -1366,6 +1386,22 @@
     SG.boom = SG.boom.filter(e => e.life > 0);
     CG.hit = Math.max(0, CG.hit - dt); CG.flash = Math.max(0, CG.flash - dt);
     CG.kick = Math.max(0, CG.kick - dt * 8); CG.spin += dt * (onP && running ? 30 : 2);   // recoil, chaingun barrels
+    // Omega ball: flies down the corridor, then bursts
+    if (CG.orb && running) {
+      const O = CG.orb; O.dz += 26 * dt; O.t += dt;
+      if (O.t > .5) {
+        CG.orb = null; CG.nova = .8; sfx('bigboom');
+        let n = 0;
+        for (const f of CG.foes) if (f.hp > 0 && f.z - CG.D < CFAR * .7) { const q = proj(f.z - CG.D, f.lat); boom(q.x, q.y - q.k * .25, '#7dff5a', 12); f.hp = 0; n++; }
+        CG.balls = [];
+        if (n) addScore(50 * n, `OMEGA BLAST +${50 * n}`, '#7dff5a'); else pop('OMEGA BLAST', '#7dff5a');
+        if (CG.boss && CG.boss.z - CG.D < CFAR * .7) {
+          const B = CG.boss, q = proj(B.z - CG.D, B.lat); B.hp -= Math.max(8, B.max * .15); B.flash = .3; boom(q.x, q.y - q.k * .45, '#7dff5a', 30);
+          if (B.hp <= 0) { boom(q.x, q.y - q.k * .45, '#ff7a45', 60); addScore(500, 'GOLEM DOWN +500', '#b6e34c'); CG.boss = null; }
+        }
+      }
+    }
+    CG.nova = Math.max(0, CG.nova - dt);
     for (const f of CG.foes) f.flash = Math.max(0, f.flash - dt); if (CG.boss) CG.boss.flash = Math.max(0, CG.boss.flash - dt);
     // ---- draw the corridor, far to near ----
     g.fillStyle = '#050304'; g.fillRect(0, 0, W, H);
@@ -1436,11 +1472,21 @@
       while (ti < things.length && things[ti].dz > z0) drawThing(things[ti++]);   // everything in or beyond this segment
     }
     while (ti < things.length) drawThing(things[ti++]);
+    // ---- Omega ball and blast ----
+    if (CG.orb) {
+      const p = proj(CG.orb.dz, CG.orb.lat), y = p.y - p.k * .35, r = p.k * .16 * (1 + .15 * Math.sin(now / 40));
+      g.shadowColor = '#7dff5a'; g.shadowBlur = 30; g.fillStyle = 'rgba(125,255,90,.55)'; g.beginPath(); g.arc(p.x, y, r * 1.6, 0, 7); g.fill();
+      g.fillStyle = '#d8ffcc'; g.beginPath(); g.arc(p.x, y, r * .8, 0, 7); g.fill(); g.shadowBlur = 0;
+    }
+    if (CG.nova > 0) {
+      const a = CG.nova / .8; g.fillStyle = `rgba(125,255,90,${a * .55})`; g.fillRect(0, 0, W, H);
+      g.strokeStyle = `rgba(216,255,204,${a})`; g.lineWidth = px * 3; g.beginPath(); g.arc(W / 2, hz, (1 - a) * W * .8 + 10, 0, 7); g.stroke();   // shock ring
+    }
     // ---- tracer, sparks, weapon ----
-    const Wd = WEP[CG.wep], gs = Math.min(W, H * 1.6) * .14 * ({ PISTOL: 1.6, CHAINSAW: 1.3, SHOTGUN: 1.35, CHAINGUN: 1.4, ROCKETS: 1.2, PLASMA: 1 }[Wd.name]);   // per-gun size
+    const Wd = WEP[CG.wep], gs = Math.min(W, H * 1.6) * .14 * ({ PISTOL: 1.6, CHAINSAW: 1.3, SHOTGUN: 1.35, CHAINGUN: 1.4, ROCKETS: 1.2, PLASMA: 1, OMEGA: 1.25 }[Wd.name]);   // per-gun size
     const shake = Wd.name === 'CHAINSAW' && onP && running ? (Math.random() - .5) * gs * .05 : 0;   // the saw judders while it runs
     const gx = W / 2 + Math.sin(CG.bob) * W * .015 + shake, gy = H + Math.abs(Math.cos(CG.bob)) * H * .02 + (Wd.name === 'CHAINSAW' ? Math.abs(shake) : CG.kick * gs * .22);   // bob + recoil
-    const mz = gy - gs * ({ PISTOL: 1.08, CHAINSAW: 1.5, SHOTGUN: 1.35, CHAINGUN: 1.3, ROCKETS: 1.25, PLASMA: 1.3 }[Wd.name]);   // muzzle height
+    const mz = gy - gs * ({ PISTOL: 1.08, CHAINSAW: 1.5, SHOTGUN: 1.35, CHAINGUN: 1.3, ROCKETS: 1.25, PLASMA: 1.3, OMEGA: 1.3 }[Wd.name]);   // muzzle height
     const tr = CG.tracer;
     if (tr && tr.life > 0) {
       const tw = WEP[tr.w ?? CG.wep];
@@ -1453,8 +1499,9 @@
     }
     for (const e of SG.boom) { g.globalAlpha = Math.max(0, e.life); g.fillStyle = e.c; g.fillRect(e.x, e.y, px, px); }
     g.globalAlpha = 1;
-    if (CG.flash > 0 && Wd.fl) { g.fillStyle = Wd.name === 'PLASMA' ? '#9ff3ff' : Wd.name === 'ROCKETS' ? '#ffb070' : '#fff6c2'; g.beginPath(); g.arc(gx, mz - gs * .05, gs * Wd.fl, 0, 7); g.fill(); }
-    drawGun(g, Wd.name, gx, gy, gs, H, CG.rage > 0 ? '#ff4d6d' : onP && running ? '#b6e34c' : '#38d0e0', CG.spin, CG.tFire > Wd.rate * .6);
+    if (CG.flash > 0 && Wd.fl) { g.fillStyle = Wd.name === 'OMEGA' ? '#d8ffcc' : Wd.name === 'PLASMA' ? '#9ff3ff' : Wd.name === 'ROCKETS' ? '#ffb070' : '#fff6c2'; g.beginPath(); g.arc(gx, mz - gs * .05, gs * Wd.fl, 0, 7); g.fill(); }
+    drawGun(g, Wd.name, gx, gy, gs, H, CG.rage > 0 ? '#ff4d6d' : onP && running ? '#b6e34c' : '#38d0e0', CG.spin, CG.tFire > Wd.rate * .6,
+      Math.min(1, CG.tFire / (Wd.rate * (CG.rage > 0 ? .45 : 1))), now);
     // crosshair
     g.strokeStyle = onP && running ? '#b6e34c' : 'rgba(255,255,255,.6)'; g.lineWidth = 2; const ch = hz + rows * .06, cs = px * 3;
     g.beginPath(); g.moveTo(W / 2 - cs, ch); g.lineTo(W / 2 - cs / 3, ch); g.moveTo(W / 2 + cs / 3, ch); g.lineTo(W / 2 + cs, ch); g.moveTo(W / 2, ch - cs); g.lineTo(W / 2, ch - cs / 3); g.moveTo(W / 2, ch + cs / 3); g.lineTo(W / 2, ch + cs); g.stroke();
