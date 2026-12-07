@@ -301,7 +301,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v12 (sound fix, bigger boxes)';
+  const VERSION = 'Ride app 7 Dec v13 (moto corner lean)';
 
   // ---------- small helpers ----------
   const store = {
@@ -895,8 +895,11 @@
     g.fillStyle = body; g.beginPath(); g.moveTo(-k * .3, -k * .55); g.lineTo(k * .3, -k * .55); g.lineTo(k * .22, -k * .98); g.lineTo(-k * .22, -k * .98); g.closePath(); g.fill();   // back
     g.fillStyle = '#9aa3ad'; g.fillRect(-k * .48, -k * .86, k * .96, k * .05);                        // bars
     g.fillStyle = body; g.fillRect(-k * .46, -k * .9, k * .14, k * .1); g.fillRect(k * .32, -k * .9, k * .14, k * .1);   // gloves
-    g.fillStyle = helmet; g.beginPath(); g.arc(0, -k * 1.1, k * .19, 0, 7); g.fill();               // helmet
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(-k * .19, -k * 1.12, k * .38, k * .05);
+    // hang off the bike into the corner: inside knee out, head further in than the bike
+    const ho = Math.max(-1, Math.min(1, lean / .5));
+    if (Math.abs(ho) > .25) { g.fillStyle = body; g.fillRect(ho > 0 ? k * .22 : -k * .42, -k * .6, k * .2, k * .12); }   // knee
+    g.fillStyle = helmet; g.beginPath(); g.arc(ho * k * .12, -k * 1.1, k * .19, 0, 7); g.fill();       // helmet
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(ho * k * .12 - k * .19, -k * 1.12, k * .38, k * .05);
     g.restore();
   }
   function drawMoto(dt, running, now) {
@@ -912,12 +915,15 @@
     const L = rpm => Math.max(-1.05, Math.min(1.05, (rpm - 90) / 30));   // road position: left edge 60 rpm, right edge 120 rpm
     const want = L(cad || 60), prevLat = MG.lat == null ? want : MG.lat;
     MG.lat = prevLat + (want - prevLat) * Math.min(1, dt * 4);
-    MG.lean += (Math.max(-.35, Math.min(.35, (want - MG.lat) * 1.6)) - MG.lean) * Math.min(1, dt * 6);
     if (running) MG.clock += dt;
     const T = MG.clock, px = Math.max(2, Math.round(Math.min(W, H) / 120));
     const spd = running ? (onP ? 16 : 11) * (MG.nitro > 0 ? 1.3 : 1) : 0;      // road units per second
     const D0 = MG.D; MG.D += spd * dt;
     const curve = Math.sin(MG.D / 90) * .9 + Math.sin(MG.D / 37) * .35;
+    // Lean into the corners: more lean for a tighter bend and more speed (up to about 35°), plus a little for
+    // steering across the road. Eased so the bike rolls in and out of the lean.
+    const cornerLean = curve * .42 * Math.min(1.3, spd / 16), steerLean = Math.max(-.25, Math.min(.25, (want - MG.lat) * 1.4));
+    MG.lean += (Math.max(-.62, Math.min(.62, cornerLean + steerLean)) - MG.lean) * Math.min(1, dt * 3.5);
     MG.pan += curve * spd * dt * 3;
     MG.climb += (Math.max(-.2, Math.min(.35, (b.from ?? .6) - .65)) - MG.climb) * Math.min(1, dt * .8);   // hard blocks tilt the road uphill
     const hz = H * (.4 + MG.climb * .3), rows = H - hz;
@@ -1026,11 +1032,11 @@
       }
       if (t.boss) {
         const B = t.boss, mid = (band[0] + band[1]) / 2, p = proj(t.dz, L(mid) + Math.sin(B.ph) * (lane[1] - lane[0]) * .4);
-        drawRider(g, p.x, p.y, p.k * 1.5, Math.sin(B.ph * 2) * .08, '#ff4d6d', '#111111', false, false);
+        drawRider(g, p.x, p.y, p.k * 1.5, curve * .38 + Math.sin(B.ph * 2) * .05, '#ff4d6d', '#111111', false, false);
         g.fillStyle = '#ff4d6d'; g.font = `${Math.max(7, p.k * .22)}px "Press Start 2P", monospace`; g.fillText('BOSS', p.x, p.y - p.k * 2.05);
         continue;
       }
-      if (t.r) { const p = proj(t.dz, t.r.lat); drawRider(g, p.x, p.y, p.k, Math.sin(now / 500 + t.r.lat * 9) * .05, t.r.col[0], t.r.col[1], false, false); continue; }
+      if (t.r) { const p = proj(t.dz, t.r.lat); drawRider(g, p.x, p.y, p.k, curve * .35 + Math.sin(now / 500 + t.r.lat * 9) * .04, t.r.col[0], t.r.col[1], false, false); continue; }
       const it = t.it, p = proj(t.dz, it.lat);
       if (it.kind === 'coin') { g.fillStyle = '#fab219'; g.beginPath(); g.ellipse(p.x, p.y - p.k * .35, p.k * .13 * Math.abs(Math.sin(now / 200 + it.z)) + 1, p.k * .13, 0, 0, 7); g.fill(); }
       else if (it.kind === 'nitro') { const c = (now / 120 | 0) % 2 ? '#ff4dff' : '#ffffff'; g.fillStyle = c; g.fillRect(p.x - p.k * .12, p.y - p.k * .6, p.k * .24, p.k * .5); g.fillStyle = '#111'; g.fillRect(p.x - p.k * .12, p.y - p.k * .42, p.k * .24, p.k * .06); }
