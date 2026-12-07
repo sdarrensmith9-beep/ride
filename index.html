@@ -301,7 +301,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v13 (moto corner lean)';
+  const VERSION = 'Ride app 7 Dec v14 (music per game)';
 
   // ---------- small helpers ----------
   const store = {
@@ -807,29 +807,89 @@
       : /\+1$|STREAK$/.test(t) ? 'life' : /ESCAPED|GOT AWAY/.test(t) ? 'miss' : /BLOCK CLEAR/.test(t) ? 'clear'
       : /SKIPPED|%$/.test(t) ? 'click' : '');
   }
-  // Music: a 16-step loop per game (bass in semitones from the root, plus a lead arpeggio for hard blocks).
-  const SONG = {
-    space: { root: 110, wave: 'square', bass: [0, 0, 12, 0, 7, 0, 10, 12, 0, 0, 12, 0, 5, 7, 3, 5], arp: [0, 3, 7, 12, 15, 12, 7, 3] },
-    moto: { root: 82.41, wave: 'sawtooth', bass: [0, 12, 0, 12, 0, 12, 7, 12, 5, 17, 5, 17, 7, 19, 7, 19], arp: [0, 4, 7, 12, 16, 12, 7, 4] },
-    crypt: { root: 73.42, wave: 'sawtooth', bass: [0, 0, 1, 0, 0, 0, 3, 1, 0, 0, 7, 6, 5, 3, 1, 0], arp: [0, 1, 5, 7, 12, 7, 5, 1] },
-  };
+  // Music: each game has its own style. Every style steps along at two eighth-notes per pedal stroke, so the beat
+  // follows your cadence. Level 0 = easy block, 1 = steady (or free ride), 2 = hard: each level adds to the mix.
+  //   Space raid: 80s synthwave. Pulsing octave bass, an arpeggio through an echo, a melody on hard blocks.
+  //   Moto rush: driving rock. Distorted power chords, a rock beat, a lead riff on hard blocks.
+  //   Crypt run: heavy metal. A chugging low E riff through heavy distortion, a creepy bell when it's easy,
+  //   double kick, crash and a screaming lead on hard blocks.
   const semi = (root, n) => root * Math.pow(2, n / 12);
+  function musicChains() {
+    const c = AU.c;
+    // Distortion ("guitar"): wave-shaper → low-pass to take the fizz off → level.
+    const ws = c.createWaveShaper(), k = 25, cv = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = (1 + k) * x / (1 + k * Math.abs(x)); }
+    ws.curve = cv; ws.oversample = '2x';
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+    const dg = c.createGain(); dg.gain.value = .3;
+    AU.dist = c.createGain(); AU.dist.connect(ws); ws.connect(lp); lp.connect(dg); dg.connect(AU.mu);
+    // Echo: the dry note plus repeats a dotted eighth apart (kept in time with your cadence).
+    AU.echo = c.createGain(); AU.echo.connect(AU.mu);
+    AU.dly = c.createDelay(1); const fb = c.createGain(), wet = c.createGain(); fb.gain.value = .38; wet.gain.value = .5;
+    AU.echo.connect(AU.dly); AU.dly.connect(fb); fb.connect(AU.dly); AU.dly.connect(wet); wet.connect(AU.mu);
+  }
+  const kick = (at, big) => tone('sine', big ? 130 : 150, 38, big ? .2 : .12, 1, at, AU.mu);
+  const snare = (at, tail) => { hiss(tail || .12, .55, at, AU.mu, 1500); tone('triangle', 220, 140, .07, .35, at, AU.mu); };
+  const hat = (at, v) => hiss(.035, v || .3, at, AU.mu, 6500);
+  const MUSIC = {
+    // A minor, Am F C G (chord tones in semitones from A).
+    space(i, at, st, lvl) {
+      const ch = [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]][(i >> 3) & 3];
+      const bass = semi(110, ch[0] + (i % 2 ? 12 : 0)); tone('square', bass, bass, st * .8, .26, at, AU.mu);
+      const arp = [ch[0], ch[1], ch[2], ch[0] + 12, ch[1] + 12, ch[0] + 12, ch[2], ch[1]];
+      for (let j = 0; j < (lvl ? 2 : 1); j++) { const f = semi(220, arp[(i * 2 + j) % 8]); tone('square', f, f, st * .35, lvl ? .09 : .07, at + j * st / 2, AU.echo); }
+      if (i % 2 === 0) kick(at);
+      else if (lvl) hat(at, .22);
+      if (lvl && i % 4 === 2) snare(at, .16);
+      if (lvl === 2) {
+        const mel = [0, null, null, -2, -5, null, null, null, -4, null, -5, null, -9, null, null, null,
+          -5, null, null, -4, -2, null, null, null, -7, null, -5, null, -10, null, null, null][i];
+        if (mel != null) { const f = semi(440, mel); tone('sawtooth', f, f, st * 2.6, .1, at, AU.echo); }
+      }
+    },
+    // E mixolydian rock, E D A E.
+    moto(i, at, st, lvl) {
+      const r = [0, -2, 5, 0][(i >> 3) & 3], pos = i % 8;
+      if (lvl || pos % 2 === 0) {
+        const len = lvl ? (pos === 7 ? st * .4 : st * .8) : st * 1.8;
+        for (const n of [r, r + 7, r + 12]) { const f = semi(82.41, n); tone('sawtooth', f, f, len, .45, at, AU.dist); }
+      }
+      if (!lvl) { if (pos % 2 === 0) kick(at); }
+      else { if (pos === 0 || pos === 4 || (lvl === 2 && pos === 5)) kick(at); if (pos === 2 || pos === 6) snare(at); hat(at, pos % 2 ? .18 : .28); }
+      if (lvl === 2) {
+        const lead = [7, null, 9, null, 10, 9, 7, null, 5, null, 7, null, 4, null, 2, null][i % 16];
+        if (lead != null) { const f = semi(329.63, lead); tone('square', f, f, st * 1.6, .1, at, AU.echo); }
+      }
+    },
+    // E phrygian metal: a chugging low-E riff with a tritone (6) for menace.
+    crypt(i, at, st, lvl) {
+      const riff = [0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0, 1, 0, 6, 5, 3][i % 16];
+      const chug = (t, n, len) => { for (const m of n ? [n, n + 7] : [0]) { const f = semi(82.41, m); tone('sawtooth', f, f, len, .55, t, AU.dist); tone('square', f * 1.006, f * 1.006, len, .3, t, AU.dist); } };
+      if (!lvl) {
+        if (i % 2 === 0) { chug(at, riff, st * .9); kick(at, true); }
+        if (i % 16 === 0) tone('sine', 466.16, 466.16, st * 6, .14, at, AU.echo);   // creepy bell on the tritone
+        return;
+      }
+      if (riff === 0 && lvl === 2) { chug(at, 0, st * .3); chug(at + st / 2, 0, st * .3); }   // 16th chugs
+      else chug(at, riff, riff ? st * .85 : st * .4);
+      kick(at, true); if (lvl === 2) kick(at + st / 2, true);                                // double kick when it's hard
+      if (i % 4 === 2) snare(at, .22);
+      if (lvl === 2) {
+        if (i % 16 === 0) hiss(.6, .35, at, AU.mu, 3500);                                    // crash
+        if (i % 4 === 0) { const f = semi(329.63, [12, 13, 10, 8, 12, 13, 15, 13][(i >> 2) & 7]); tone('sawtooth', f, f, st * 3.6, .22, at, AU.dist); }
+      }
+    },
+  };
   function musicTick() {
     if (SOUND !== 'all' || !AU.c || AU.c.state !== 'running' || !R || R.done || $('ride').hidden) return;
     if (!(R.startedAt && !R.paused && !R.autoPaused)) { AU.next = 0; return; }   // silent while paused
-    const S = SONG[GAME] || SONG.space, b = R.blocks[blockAt(R.t)];
-    const hard = b.from != null && b.from >= .85, easy = b.from == null || b.from < .65;
-    const step = 30 / Math.max(60, Math.min(120, R.cadS || 90));   // two steps per pedal stroke
+    if (!AU.dist) musicChains();
+    const b = R.blocks[blockAt(R.t)], lvl = b.from == null ? 1 : b.from >= .85 ? 2 : b.from >= .65 ? 1 : 0;
+    const st = 30 / Math.max(60, Math.min(120, R.cadS || 90));   // two steps per pedal stroke
+    const play = MUSIC[GAME] || MUSIC.space;
     const now = AU.c.currentTime; if (AU.next < now) AU.next = now + .05;
-    while (AU.next < now + .25) {
-      const at = AU.next - now, i = AU.step % 16, n = S.bass[i];
-      tone(S.wave, semi(S.root, n), semi(S.root, n), step * .9, .5, at, AU.mu);
-      if (i % 2 === 0) tone('sine', 150, 40, .12, 1, at, AU.mu);              // kick: one per pedal stroke
-      else if (!easy) hiss(.04, .35, at, AU.mu, 6000);                        // hi-hat once the effort picks up
-      if (hard && (i === 4 || i === 12)) hiss(.12, .6, at, AU.mu, 1500);      // snare on hard blocks
-      if (hard) { const a = semi(S.root * 4, S.arp[i % 8]); tone('square', a, a, step * .6, .22, at, AU.mu); }
-      AU.next += step; AU.step++;
-    }
+    AU.dly.delayTime.setTargetAtTime(Math.min(.9, st * 1.5), now, .2);
+    while (AU.next < now + .25) { try { play(AU.step % 32, AU.next - now, st, lvl); } catch (e) { if (!AU.merr) { AU.merr = 1; log('Music: ' + e.message); } } AU.next += st; AU.step++; }
   }
   setInterval(musicTick, 60);
   // Phones only count some events as a real tap for sound (touchend and click on the iPhone), so listen to all of them.
