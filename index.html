@@ -317,7 +317,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v16 (matching corner boxes)';
+  const VERSION = 'Ride app 7 Dec v17 (crypt weapons)';
 
   // ---------- small helpers ----------
   const store = {
@@ -819,8 +819,16 @@
     clear: () => notes([784, 988, 1175], 'triangle', .12, .6, .08),
     click: () => tone('square', 700, 700, .03, .3),
     finish: () => notes([523, 659, 784, 1047, 1319, 1568], 'square', .13, .45, .12),
+    // Crypt run weapons
+    pistol: () => { tone('square', 900, 180, .07, .3); hiss(.06, .35, 0, null, 2000); },
+    shotgun: () => { hiss(.32, .9, 0, null, 250); tone('sawtooth', 160, 45, .28, .55); tone('square', 1100, 1100, .025, .25, .38); tone('square', 800, 800, .03, .25, .48); },   // blast, then pump
+    chaingun: () => { hiss(.04, .4, 0, null, 1500); tone('square', 420, 140, .04, .2); },
+    rocket: () => { hiss(.45, .35, 0, null, 900); tone('sawtooth', 180, 700, .3, .2); },
+    bigboom: () => { hiss(.6, .9, 0, null, 80); tone('sine', 95, 28, .45, 1); },
+    plasma: () => { tone('sine', 1700, 380, .11, .35); tone('square', 820, 210, .08, .14); },
+    wep: () => { tone('square', 300, 300, .03, .4); tone('square', 620, 620, .03, .4, .09); notes([523, 784, 1047], 'triangle', .06, .45, .06); },   // cock + chime
   };
-  const GAP = { coin: .07, shoot: .12, blast: .1, tick: .09, hurt: .2, kill: .06 };   // shortest gap between repeats (s)
+  const GAP = { coin: .07, shoot: .12, blast: .1, tick: .09, hurt: .2, kill: .06, pistol: .1, shotgun: .3, chaingun: .085, rocket: .3, bigboom: .2, plasma: .1 };   // shortest gap between repeats (s)
   function sfx(name) {
     if (SOUND === 'off' || !AU.c || AU.c.state !== 'running' || !SFX[name]) return;
     const now = AU.c.currentTime; if (now - (AU.last[name] || 0) < (GAP[name] || 0)) return; AU.last[name] = now;
@@ -945,7 +953,10 @@
   }
   addEventListener('resize', layoutRide);
   addEventListener('orientationchange', () => setTimeout(layoutRide, 250));
-  function pop(text, color) { pops.push({ text, color, t: performance.now() }); popSound(text); }
+  function pop(text, color) {
+    const now = performance.now(), live = pops.filter(q => now - q.t < 1600).length;   // stack messages that arrive together
+    pops.push({ text, color, t: now, row: live % 4 }); popSound(text);
+  }
   // Boss bars and pop-up text sit just under the top panels.
   const barY = (H, px) => Math.max(H * .06, HUDB + px * 4 + 10);
   const popY = (H, px, f) => Math.max(H * f, HUDB + px * 16);
@@ -1151,26 +1162,71 @@
     if (MG.nitro > 0) { g.fillStyle = '#ff4dff'; g.fillText(`NITRO ${Math.ceil(MG.nitro)}`, 6, H - 8 - px * 6); }
     // pop-ups
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
-    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12); }
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12 + (p.row || 0) * px * 6); }
     g.globalAlpha = 1; g.textAlign = 'left';
   }
 
   // ================= CRYPT RUN (first-person dungeon shooter, original) =================
   // Same rules again, seen through your own eyes. Cadence strafes you across the corridor (slow = left, fast = right)
-  // and the block's rpm range is the glowing floor strip. Holding target power fires your blaster at whatever is
+  // and the block's rpm range is the glowing floor strip. Holding target power fires your weapon at whatever is
   // straight ahead. Gems on the strip, fireballs flying down the sides, crawlers to blast, a RAGE orb every 45 s, and
   // on every hard block a furnace golem that only takes damage while you're on power and lined up with it.
+  // Weapons roll through as you ride: pistol, then crates for shotgun, chaingun, rockets and plasma (see WEP).
   const CG = {};
   const CSPR = {
     crawler: ['#........#', '##......##', '.########.', '##########', '###....###', '##########', '.########.', '..######..', '.##.##.##.', '##..##..##'],
     golem: ['....######....', '...########...', '..##########..', '..##########..', '.############.', '##############', '###.######.###', '###.##..##.###', '###.##..##.###', '###.######.###', '....##..##....', '...###..###...']
   };
   const CFAR = 40, SEG = 2;
+  // Weapons: you start with the pistol; a weapon crate rolls down the corridor every 35 s and riding over it swaps
+  // to the next one (shotgun → chaingun → rockets → plasma → shotgun …). If you miss a crate the same one comes back.
+  // rate = ms between shots, dmg = damage per hit (crawlers have 2), aim = how far off-centre it still hits,
+  // splash = rockets also hit anything within that depth of the target.
+  const WEP = [
+    { name: 'PISTOL', rate: 300, dmg: 1, aim: .2, col: '#fab219', snd: 'pistol', fl: .28 },
+    { name: 'SHOTGUN', rate: 700, dmg: 3, aim: .36, col: '#ffd27a', snd: 'shotgun', fl: .5 },
+    { name: 'CHAINGUN', rate: 110, dmg: .45, aim: .2, col: '#fab219', snd: 'chaingun', fl: .3 },
+    { name: 'ROCKETS', rate: 1000, dmg: 4, aim: .24, col: '#ff7a45', snd: 'rocket', fl: .45, splash: 2.5 },
+    { name: 'PLASMA', rate: 180, dmg: .9, aim: .25, col: '#38d0e0', snd: 'plasma', fl: .32 },
+  ];
   function resetCrypt() {
     Object.assign(CG, { lat: null, D: 0, items: [], foes: [], balls: [], boss: null, bossBlock: -1, armour: 3, rage: 0, regen: 0, hit: 0,
-      tG: 0, tB: 0, tF: 0, tFire: 0, tBig: 0, tBossFire: 0, clock: 0, flash: 0, tracer: null, bob: 0 });
+      tG: 0, tB: 0, tF: 0, tFire: 0, tBig: 0, tBossFire: 0, clock: 0, flash: 0, tracer: null, bob: 0,
+      wep: 0, nextWep: 1, tW: 0, kick: 0, spin: 0 });
   }
   const shade = (rgb, f) => `rgb(${Math.round(rgb[0] * f)},${Math.round(rgb[1] * f)},${Math.round(rgb[2] * f)})`;
+  // The weapon in your hands, seen from behind (bottom centre of the screen). gs = size, glow = coil colour,
+  // spin = chaingun barrel angle, loaded = rockets show a warhead when ready.
+  function drawGun(g, name, gx, gy, gs, H, glow, spin, loaded) {
+    const R4 = (x0, y0, x1, y1, c) => { g.fillStyle = c; g.fillRect(gx + gs * x0, gy - gs * y1, gs * (x1 - x0), gs * (y1 - y0)); };   // x across, y up from gy
+    const bottom = (H - gy) / gs + .05;
+    if (name === 'PISTOL') {
+      g.fillStyle = '#2a2420'; g.beginPath(); g.moveTo(gx - gs * .42, H); g.lineTo(gx - gs * .22, gy - gs * .5); g.lineTo(gx + gs * .22, gy - gs * .5); g.lineTo(gx + gs * .42, H); g.fill();   // gloved hands
+      R4(-.15, .45, .15, 1.04, '#3b3f47'); R4(-.15, .95, .15, 1.04, '#5a606b'); R4(-.03, 1.04, .03, 1.09, '#9aa3ad');   // slide, top, sight
+      R4(-.17, -bottom, .17, .5, '#24272d');                                                                          // grip
+    } else if (name === 'SHOTGUN') {
+      R4(-.45, -bottom, .45, .32, '#6a3f1e'); R4(-.45, .26, .45, .32, '#80502a');                                    // stock
+      R4(-.2, .3, -.02, 1.35, '#3b3f47'); R4(.02, .3, .2, 1.35, '#3b3f47'); R4(-.2, 1.25, .2, 1.35, '#5a606b');     // twin barrels
+      g.fillStyle = '#0d0d0d'; for (const x of [-.11, .11]) { g.beginPath(); g.arc(gx + gs * x, gy - gs * 1.31, gs * .05, 0, 7); g.fill(); }
+      R4(-.26, .55, .26, .88, '#7a4a24'); for (let i = 0; i < 4; i++) R4(-.26, .6 + i * .07, .26, .62 + i * .07, '#5c3519');   // pump grip
+    } else if (name === 'CHAINGUN') {
+      const bar = [];
+      for (let k = 0; k < 4; k++) { const a = spin + k * Math.PI / 2; bar.push({ x: Math.cos(a) * .16, d: Math.sin(a) }); }
+      bar.sort((a, b) => a.d - b.d);
+      for (const b of bar) R4(b.x - .05, .5, b.x + .05, 1.3, shade([70, 75, 85], .65 + .35 * (b.d + 1) / 2));      // spinning barrels
+      R4(-.24, 1.12, .24, 1.2, '#2b2f36'); R4(-.24, .78, .24, .86, '#2b2f36');                                       // barrel clamps
+      R4(-.42, -bottom, .42, .55, '#4a5060'); R4(-.42, .48, .42, .55, '#6b7280'); R4(.24, .1, .36, .4, '#fab219');   // body, ammo light
+    } else if (name === 'ROCKETS') {
+      R4(-.31, -bottom, .31, 1.25, '#4b5a2a'); R4(-.31, .35, .31, .43, '#38431f'); R4(-.31, .9, .31, .98, '#38431f');   // tube and rings
+      R4(.31, .5, .43, .8, '#2b2f36'); R4(.34, .72, .4, .78, '#ff4d4d');                                              // side sight
+      g.fillStyle = '#151515'; g.beginPath(); g.ellipse(gx, gy - gs * 1.25, gs * .28, gs * .08, 0, 0, 7); g.fill();
+      if (loaded) { g.fillStyle = '#d9412b'; g.beginPath(); g.ellipse(gx, gy - gs * 1.25, gs * .14, gs * .05, 0, 0, 7); g.fill(); }   // warhead
+    } else {   // PLASMA: the glowing-coil rifle
+      g.fillStyle = '#2b2f36'; g.beginPath(); g.moveTo(gx - gs * .55, H); g.lineTo(gx - gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .55, H); g.fill();
+      R4(-.22, 1.05, .22, 1.3, '#4a5060');
+      g.fillStyle = glow; for (let i = 0; i < 3; i++) g.fillRect(gx - gs * .38 + i * gs * .02, gy - gs * (.9 - i * .28), gs * (.76 - i * .04), gs * .08);
+    }
+  }
   function drawCrypt(dt, running, now) {
     const W = CW, H = CH; if (!W) return;
     const g = ctx, bi = blockAt(R.t), b = R.blocks[bi], tgt = targetAt(R.t);
@@ -1205,6 +1261,8 @@
         const rpm = up ? haz[1] + 2 + Math.random() * (119 - haz[1]) : 61 + Math.random() * (haz[0] - 63);
         if (rpm > haz[1] || rpm < haz[0]) CG.balls.push({ z: CG.D + CFAR, lat: L(rpm), v: 9 + Math.random() * 4 });
       }
+      CG.tW += dt;
+      if (CG.tW > 35) { CG.tW = 0; CG.items.push({ z: CG.D + CFAR, lat: L(mid), kind: 'wep', w: CG.nextWep }); }   // weapon crate on the strip
       if (CG.tF > 6 && !CG.boss) {
         CG.tF = 0; const lo = strict ? band[0] : 80, hi = strict ? band[1] : 100;
         for (let k = 0; k < 3; k++) CG.foes.push({ z: CG.D + CFAR - k * 4, lat: L(lo + Math.random() * (hi - lo)), hp: 2, ph: Math.random() * 6, flash: 0 });
@@ -1226,25 +1284,35 @@
         B.lat = L(mid) + Math.sin(B.ph) * (L(band[1]) - L(band[0])) * .45;
         CG.tBossFire += dt; if (CG.tBossFire > 2.4) { CG.tBossFire = 0; const side = Math.random() < .5 ? haz[0] - 6 : haz[1] + 6; CG.balls.push({ z: B.z - 1, lat: L(side), v: 10 }); }
       }
-      // fire at the nearest thing lined up in front of you
-      const rate = CG.rage > 0 ? 120 : 280;
+      // fire the current weapon at the nearest thing lined up in front of you (RAGE fires about twice as fast)
+      const Wp = WEP[CG.wep], rate = Wp.rate * (CG.rage > 0 ? .45 : 1);
       if (onP && CG.tFire > rate) {
-        CG.tFire = 0; CG.flash = .08; sfx('blast');
+        CG.tFire = 0; CG.flash = .08; CG.kick = 1; sfx(Wp.snd);
         let best = null, bz = 1e9;
-        for (const f of CG.foes) { const dz = f.z - CG.D; if (f.hp > 0 && dz > 1.2 && dz < CFAR * .85 && Math.abs(f.lat - CG.lat) < .2 && dz < bz) { best = f; bz = dz; } }
-        if (CG.boss) { const dz = CG.boss.z - CG.D; if (dz > 1.2 && Math.abs(CG.boss.lat - CG.lat) < .3 && dz < bz) { best = CG.boss; bz = dz; } }
+        for (const f of CG.foes) { const dz = f.z - CG.D; if (f.hp > 0 && dz > 1.2 && dz < CFAR * .85 && Math.abs(f.lat - CG.lat) < Wp.aim && dz < bz) { best = f; bz = dz; } }
+        if (CG.boss) { const dz = CG.boss.z - CG.D; if (dz > 1.2 && Math.abs(CG.boss.lat - CG.lat) < Wp.aim + .1 && dz < bz) { best = CG.boss; bz = dz; } }
         if (best) {
-          const p = proj(bz, best.lat); CG.tracer = { x: p.x, y: p.y - p.k * (best === CG.boss ? .45 : .25), life: .1 }; best.flash = .1;
-          if (best === CG.boss) {
-            CG.boss.hp--; addScore(2); boom(p.x, p.y - p.k * .45, '#ff7a45', 2);
-            if (CG.boss.hp <= 0) { boom(p.x, p.y - p.k * .45, '#ff7a45', 60); addScore(500, 'GOLEM DOWN +500', '#b6e34c'); CG.boss = null; }
-          } else { best.hp--; if (best.hp <= 0) { boom(p.x, p.y - p.k * .25, '#b6e34c', 16); addScore(50, '+50', '#b6e34c'); } }
+          const p = proj(bz, best.lat), hy = p.y - p.k * (best === CG.boss ? .45 : .25);
+          CG.tracer = { x: p.x, y: hy, life: Wp.splash ? .16 : .1, w: CG.wep };
+          const hits = [best];
+          if (Wp.splash) { for (const f of CG.foes) if (f !== best && f.hp > 0 && Math.abs(f.z - best.z) < Wp.splash) hits.push(f); boom(p.x, hy, '#ff7a45', 30); boom(p.x, hy, '#ffd27a', 14); sfx('bigboom'); }
+          for (const h of hits) {
+            h.flash = .1;
+            if (h === CG.boss) {
+              h.hp -= Wp.dmg; addScore(2); boom(p.x, hy, '#ff7a45', 2);
+              if (h.hp <= 0) { boom(p.x, hy, '#ff7a45', 60); addScore(500, 'GOLEM DOWN +500', '#b6e34c'); CG.boss = null; }
+            } else {
+              h.hp -= Wp.dmg;
+              if (h.hp <= 0) { const q = proj(h.z - CG.D, h.lat); boom(q.x, q.y - q.k * .25, '#b6e34c', 16); addScore(50, '+50', '#b6e34c'); }
+            }
+          }
         }
       }
       CG.items = CG.items.filter(it => {
         const dzNow = it.z - CG.D, dzPrev = it.z - D0;
-        if (dzPrev > 1.2 && dzNow <= 1.2 && Math.abs(it.lat - CG.lat) < (it.kind === 'rage' ? .2 : .14)) {
-          if (it.kind === 'rage') { CG.rage = 10; addScore(100, 'RAGE', '#ff4d6d'); } else addScore(10 * mult() * (CG.rage > 0 ? 2 : 1));
+        if (dzPrev > 1.2 && dzNow <= 1.2 && Math.abs(it.lat - CG.lat) < (it.kind === 'gem' ? .14 : it.kind === 'wep' ? .24 : .2)) {
+          if (it.kind === 'wep') { CG.wep = it.w; CG.nextWep = it.w % (WEP.length - 1) + 1; addScore(100, WEP[it.w].name + '!', WEP[it.w].col); sfx('wep'); }
+          else if (it.kind === 'rage') { CG.rage = 10; addScore(100, 'RAGE', '#ff4d6d'); } else addScore(10 * mult() * (CG.rage > 0 ? 2 : 1));
           return false;
         }
         return dzNow > .4;
@@ -1267,6 +1335,7 @@
     for (const e of SG.boom) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt * 1.4; }
     SG.boom = SG.boom.filter(e => e.life > 0);
     CG.hit = Math.max(0, CG.hit - dt); CG.flash = Math.max(0, CG.flash - dt);
+    CG.kick = Math.max(0, CG.kick - dt * 8); CG.spin += dt * (onP && running ? 30 : 2);   // recoil, chaingun barrels
     for (const f of CG.foes) f.flash = Math.max(0, f.flash - dt); if (CG.boss) CG.boss.flash = Math.max(0, CG.boss.flash - dt);
     // ---- draw the corridor, far to near ----
     g.fillStyle = '#050304'; g.fillRect(0, 0, W, H);
@@ -1307,6 +1376,14 @@
       if (t.it) {
         const p = proj(t.dz, t.it.lat);
         if (t.it.kind === 'gem') { const r = p.k * .05, y = p.y - p.k * .1 - Math.abs(Math.sin(now / 250 + t.it.z)) * p.k * .04; g.fillStyle = '#38d0e0'; g.beginPath(); g.moveTo(p.x, y - r); g.lineTo(p.x + r * .7, y); g.lineTo(p.x, y + r); g.lineTo(p.x - r * .7, y); g.fill(); }
+        else if (t.it.kind === 'wep') {   // weapon crate: wooden box with the weapon's colour band, bobbing and glowing
+          const Wc = WEP[t.it.w], r = p.k * .07, y = p.y - p.k * .14 - Math.abs(Math.sin(now / 300)) * p.k * .03;
+          g.fillStyle = Wc.col; g.globalAlpha = f * (.3 + .2 * Math.sin(now / 120)); g.beginPath(); g.arc(p.x, y, r * 2, 0, 7); g.fill(); g.globalAlpha = f;
+          g.fillStyle = '#6b4f2a'; g.fillRect(p.x - r, y - r, r * 2, r * 2);
+          g.fillStyle = '#8a6a3c'; g.fillRect(p.x - r, y - r, r * 2, r * .3); g.fillRect(p.x - r, y + r * .7, r * 2, r * .3);
+          g.fillStyle = Wc.col; g.fillRect(p.x - r, y - r * .2, r * 2, r * .4);
+          if (t.dz < 14) { g.font = `${Math.max(7, px * 2.5)}px "Press Start 2P", monospace`; g.textAlign = 'center'; g.fillText(Wc.name, p.x, y - r * 1.8); g.textAlign = 'left'; }
+        }
         else { g.fillStyle = (now / 120 | 0) % 2 ? '#ff4d6d' : '#ffffff'; g.beginPath(); g.arc(p.x, p.y - p.k * .2, p.k * .08, 0, 7); g.fill(); }
       } else if (t.ball) {
         const p = proj(t.dz, t.ball.lat), y = p.y - p.k * .4;
@@ -1325,16 +1402,23 @@
       }
       g.globalAlpha = 1;
     }
-    // ---- tracer, sparks, blaster ----
-    const gx = W / 2 + Math.sin(CG.bob) * W * .015, gy = H + Math.abs(Math.cos(CG.bob)) * H * .02, gs = Math.min(W, H * 1.6) * .14;
-    if (CG.tracer && CG.tracer.life > 0) { g.strokeStyle = CG.rage > 0 ? '#ff4d6d' : '#b6e34c'; g.lineWidth = 2; g.beginPath(); g.moveTo(gx, gy - gs * 1.3); g.lineTo(CG.tracer.x, CG.tracer.y); g.stroke(); CG.tracer.life -= dt; }
+    // ---- tracer, sparks, weapon ----
+    const Wd = WEP[CG.wep], gs = Math.min(W, H * 1.6) * .14 * ({ PISTOL: 1.6, SHOTGUN: 1.35, CHAINGUN: 1.4, ROCKETS: 1.2, PLASMA: 1 }[Wd.name]);   // per-gun size
+    const gx = W / 2 + Math.sin(CG.bob) * W * .015, gy = H + Math.abs(Math.cos(CG.bob)) * H * .02 + CG.kick * gs * .22;   // bob + recoil
+    const mz = gy - gs * ({ PISTOL: 1.08, SHOTGUN: 1.35, CHAINGUN: 1.3, ROCKETS: 1.25, PLASMA: 1.3 }[Wd.name]);   // muzzle height
+    const tr = CG.tracer;
+    if (tr && tr.life > 0) {
+      const tw = WEP[tr.w ?? CG.wep];
+      if (tw.name === 'SHOTGUN') { g.strokeStyle = '#ffd27a'; g.lineWidth = 1.5; for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(gx, mz); g.lineTo(tr.x + (Math.random() - .5) * gs * .5, tr.y + (Math.random() - .5) * gs * .3); g.stroke(); } }
+      else if (tw.name === 'ROCKETS') { g.strokeStyle = 'rgba(200,200,200,.5)'; g.lineWidth = px * 2.5; g.beginPath(); g.moveTo(gx, mz); g.lineTo(tr.x, tr.y); g.stroke(); g.strokeStyle = '#ff7a45'; g.lineWidth = px; g.stroke(); }
+      else if (tw.name === 'PLASMA') { g.shadowColor = '#38d0e0'; g.shadowBlur = 12; g.strokeStyle = '#9ff3ff'; g.lineWidth = 3; g.beginPath(); g.moveTo(gx, mz); g.lineTo(tr.x, tr.y); g.stroke(); g.shadowBlur = 0; }
+      else { g.strokeStyle = CG.rage > 0 ? '#ff4d6d' : '#fab219'; g.lineWidth = 2; g.beginPath(); g.moveTo(gx, mz); g.lineTo(tr.x, tr.y); g.stroke(); }
+      tr.life -= dt;
+    }
     for (const e of SG.boom) { g.globalAlpha = Math.max(0, e.life); g.fillStyle = e.c; g.fillRect(e.x, e.y, px, px); }
     g.globalAlpha = 1;
-    if (CG.flash > 0) { g.fillStyle = '#fff6c2'; g.beginPath(); g.arc(gx, gy - gs * 1.35, gs * .35, 0, 7); g.fill(); }
-    g.fillStyle = '#2b2f36'; g.beginPath(); g.moveTo(gx - gs * .55, H); g.lineTo(gx - gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .55, H); g.fill();   // barrel
-    g.fillStyle = '#4a5060'; g.fillRect(gx - gs * .22, gy - gs * 1.3, gs * .44, gs * .25);
-    g.fillStyle = CG.rage > 0 ? '#ff4d6d' : onP && running ? '#b6e34c' : '#38d0e0';   // glowing coils
-    for (let i = 0; i < 3; i++) g.fillRect(gx - gs * .38 + i * gs * .02, gy - gs * (.9 - i * .28), gs * (.76 - i * .04), gs * .08);
+    if (CG.flash > 0) { g.fillStyle = Wd.name === 'PLASMA' ? '#9ff3ff' : Wd.name === 'ROCKETS' ? '#ffb070' : '#fff6c2'; g.beginPath(); g.arc(gx, mz - gs * .05, gs * Wd.fl, 0, 7); g.fill(); }
+    drawGun(g, Wd.name, gx, gy, gs, H, CG.rage > 0 ? '#ff4d6d' : onP && running ? '#b6e34c' : '#38d0e0', CG.spin, CG.tFire > Wd.rate * .6);
     // crosshair
     g.strokeStyle = onP && running ? '#b6e34c' : 'rgba(255,255,255,.6)'; g.lineWidth = 2; const ch = hz + rows * .06, cs = px * 3;
     g.beginPath(); g.moveTo(W / 2 - cs, ch); g.lineTo(W / 2 - cs / 3, ch); g.moveTo(W / 2 + cs / 3, ch); g.lineTo(W / 2 + cs, ch); g.moveTo(W / 2, ch - cs); g.lineTo(W / 2, ch - cs / 3); g.moveTo(W / 2, ch + cs / 3); g.lineTo(W / 2, ch + cs); g.stroke();
@@ -1352,8 +1436,9 @@
     }
     g.fillStyle = '#ffffff'; g.fillText('ARMOUR', 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < CG.armour ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
     if (CG.rage > 0) { g.fillStyle = '#ff4d6d'; g.fillText(`RAGE ${Math.ceil(CG.rage)}`, 6, H - 8 - px * 6); }
+    g.fillStyle = Wd.col; g.textAlign = 'right'; g.fillText(Wd.name, W - 6, H - 8); g.textAlign = 'left';   // current weapon
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
-    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12); }
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12 + (p.row || 0) * px * 6); }
     g.globalAlpha = 1; g.textAlign = 'left';
     g.fillStyle = 'rgba(0,0,0,.15)'; for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
   }
@@ -1503,7 +1588,7 @@
     if (SG.od > 0) { g.fillStyle = '#ff4dff'; g.fillText(`OVERDRIVE ${Math.ceil(SG.od)}`, 6, H - 8 - px * 6); }
     // pop-ups + scanlines
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
-    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .32) - a * px * 12); }
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .32) - a * px * 12 + (p.row || 0) * px * 6); }
     g.globalAlpha = 1; g.textAlign = 'left';
     g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
   }
