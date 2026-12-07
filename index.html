@@ -84,7 +84,7 @@
     padding: calc(6px + env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) 0 max(6px, env(safe-area-inset-left, 0px)); }
   .panel { background: rgba(7, 9, 12, .66); border: 1px solid rgba(255, 255, 255, .09); border-radius: 10px; padding: 5px; min-width: 0; }
   .nums { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: auto auto; gap: 2px 4px; padding: 3px; }
-  .plan { grid-column: 2; grid-row: 1; justify-self: end; width: min(100%, clamp(140px, calc(var(--u) * 40), 250px)); display: grid; gap: 2px; padding: 4px 6px; }
+  .plan { grid-column: 2; grid-row: 1; justify-self: end; width: min(100%, clamp(170px, calc(var(--u) * 50), 320px)); display: grid; gap: 2px; padding: 4px 6px; }
   .mid { grid-column: 1 / -1; grid-row: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .score { font: clamp(11px, calc(var(--u) * 3.4), 18px)/1.5 var(--arcade); color: #fff; text-shadow: 0 2px 0 #000; }
   .score small { display: block; font-size: 9px; color: var(--accent); }
@@ -103,14 +103,14 @@
   .n { border-radius: 7px; padding: 2px 6px 4px; min-width: 0; transition: box-shadow .25s, background-color .25s; }
   .n.p { grid-column: 1 / -1; }
   .n .row { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
-  .n .v { font: 700 clamp(16px, calc(var(--u) * 5.6), 36px)/1 var(--num); font-variant-numeric: tabular-nums; }
-  .n.p .v { font-size: clamp(22px, calc(var(--u) * 8.5), 54px); }
-  .n .v small, .n .u { font: 600 clamp(9px, calc(var(--u) * 2.6), 15px) var(--num); color: var(--muted); margin-left: 1px; }
-  .n .tg { font: 600 clamp(10px, calc(var(--u) * 3), 18px) var(--num); color: var(--ink-2); margin-left: auto; padding-left: 6px; }
+  .n .v { font: 700 clamp(20px, calc(var(--u) * 7), 44px)/1 var(--num); font-variant-numeric: tabular-nums; }
+  .n.p .v { font-size: clamp(28px, calc(var(--u) * 10.5), 66px); }
+  .n .v small, .n .u { font: 600 clamp(10px, calc(var(--u) * 3), 17px) var(--num); color: var(--muted); margin-left: 1px; }
+  .n .tg { font: 600 clamp(12px, calc(var(--u) * 3.8), 22px) var(--num); color: var(--ink-2); margin-left: auto; padding-left: 6px; }
   .n .tg small { font-size: .75em; color: var(--muted); margin-left: 1px; }
   .n .tg:empty { display: none; }
-  .n .ic { font-size: clamp(10px, calc(var(--u) * 3), 18px); color: var(--hr); }
-  .n .g { position: relative; height: 4px; background: rgba(255, 255, 255, .14); border-radius: 2px; margin-top: 3px; }
+  .n .ic { font-size: clamp(12px, calc(var(--u) * 3.8), 22px); color: var(--hr); }
+  .n .g { position: relative; height: 5px; background: rgba(255, 255, 255, .14); border-radius: 2px; margin-top: 3px; }
   .n .g .band { position: absolute; top: 0; bottom: 0; background: rgba(182, 227, 76, .5); border-radius: 2px; }
   .n .g .mk { position: absolute; top: -3px; width: 3px; height: 10px; margin-left: -1.5px; background: #fff; border-radius: 2px; transition: left .4s; }
   .n .st { display: none; }   /* the ON TARGET / PUSH and RPM chips already say this */
@@ -122,14 +122,14 @@
   .n.c .v { color: var(--cad); }
   /* The plan: this block and time left, next block, a progress bar, the mini workout chart, and the totals */
   .blk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; }
-  .blk .name { font: 700 clamp(10px, calc(var(--u) * 2.7), 15px)/1.15 var(--num); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .blk .next { font-size: clamp(8px, calc(var(--u) * 2.2), 12px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 clamp(16px, calc(var(--u) * 5.2), 32px)/1 var(--num); font-variant-numeric: tabular-nums; }
+  .blk .name { font: 700 clamp(11px, calc(var(--u) * 3.2), 18px)/1.15 var(--num); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk .next { font-size: clamp(9px, calc(var(--u) * 2.6), 14px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 clamp(20px, calc(var(--u) * 6.5), 40px)/1 var(--num); font-variant-numeric: tabular-nums; }
   .blkbar { height: 3px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
   .blkbar i { display: block; height: 100%; background: var(--accent); width: 0; }
-  .prof { position: relative; height: clamp(26px, calc(var(--u) * 8), 60px); }
+  .prof { position: relative; height: clamp(32px, calc(var(--u) * 10), 76px); }
   .prof canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .elapsed { font: 600 clamp(8px, calc(var(--u) * 2.2), 12px) var(--num); color: var(--muted); letter-spacing: .03em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; }
+  .elapsed { font: 600 clamp(9px, calc(var(--u) * 2.6), 14px) var(--num); color: var(--muted); letter-spacing: .03em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; }
   /* Controls: hidden while you ride; tap the screen to show them (always shown before the start and when paused) */
   .ctl { position: absolute; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1.2fr .7fr .7fr 1fr 1fr 1fr; gap: 6px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75) 35%);
     padding: 14px max(10px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
@@ -142,7 +142,7 @@
   #ride.land .plan { grid-column: 3; }
   #ride.land .mid { grid-column: 2; grid-row: 1; flex-direction: column; align-items: center; text-align: center; }
   #ride.land .chips { justify-content: center; }
-  #ride.land .prof { height: clamp(24px, calc(var(--u) * 7), 56px); }
+  #ride.land .prof { height: clamp(30px, calc(var(--u) * 9), 70px); }
   /* Sideways: when the phone stays upright (rotation lock, or the browser won't turn), draw the ride screen turned
      a quarter turn so it reads with the phone on its side. .flip turns it the other way. */
   #ride.rot { position: fixed; top: 0; left: 0; width: var(--vh); height: var(--vw); transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
@@ -209,7 +209,9 @@
       <button type="button" data-s="fx" aria-pressed="false">Effects only<br><span class="muted">no music</span></button>
       <button type="button" data-s="off" aria-pressed="false">Off<br><span class="muted">silent</span></button>
     </div>
-    <p class="muted">Also on the ride screen: tap the screen, then Sound. No sound on the iPhone? Check the silent switch on its side and the volume.</p>
+    <button id="sndTest" style="min-height:44px">Test sound</button>
+    <div class="status" id="sndState"></div>
+    <p class="muted">Also on the ride screen: tap the screen, then Sound. No sound? Turn the volume up, and try with the silent switch on the side of the phone off.</p>
 
     <button id="start" class="go" style="min-height:60px;font-size:18px" disabled>Start ride</button>
     <p class="muted" id="startNote">Pick a workout to start. ERG follows the plan block by block.</p>
@@ -299,7 +301,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v11 (sound)';
+  const VERSION = 'Ride app 7 Dec v12 (sound fix, bigger boxes)';
 
   // ---------- small helpers ----------
   const store = {
@@ -727,19 +729,35 @@
   // Browsers only allow sound after a tap, so sndUnlock() runs on every tap (cheap once it's going).
   let SOUND = store.get('sound', 'all');
   const AU = { c: null, fx: null, mu: null, noise: null, last: {}, next: 0, step: 0 };
+  // A short silent WAV, played on a loop through an <audio> element. On the iPhone this moves the page into "media
+  // playback", so the game sounds play even with the silent switch on (plain web audio is muted by it).
+  function silentWav() {
+    const n = 4000, b = new ArrayBuffer(44 + n), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+    for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);   // 8-bit silence
+    return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+  }
   function sndUnlock() {
     if (SOUND === 'off') return;
     try {
+      try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {}
+      if (!AU.el) { AU.el = new Audio(silentWav()); AU.el.loop = true; AU.el.setAttribute('playsinline', ''); AU.el.setAttribute('webkit-playsinline', ''); }
+      if (AU.el.paused) { const p = AU.el.play(); if (p && p.catch) p.catch(() => {}); }
       if (!AU.c) {
         const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-        AU.c = new AC(); const m = AU.c.createGain(); m.gain.value = .8; m.connect(AU.c.destination);
-        AU.fx = AU.c.createGain(); AU.fx.gain.value = .35; AU.fx.connect(m);
-        AU.mu = AU.c.createGain(); AU.mu.gain.value = .16; AU.mu.connect(m);
+        AU.c = new AC(); const m = AU.c.createGain(); m.gain.value = 1; m.connect(AU.c.destination);
+        AU.fx = AU.c.createGain(); AU.fx.gain.value = .55; AU.fx.connect(m);
+        AU.mu = AU.c.createGain(); AU.mu.gain.value = .22; AU.mu.connect(m);
         const nb = AU.c.createBuffer(1, Math.round(AU.c.sampleRate * .5), AU.c.sampleRate), d = nb.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
         AU.noise = nb;
       }
-      if (AU.c.state !== 'running') AU.c.resume();
+      if (AU.c.state !== 'running') {
+        // iOS unlock: play one silent sample inside the tap, then resume.
+        const s = AU.c.createBufferSource(); s.buffer = AU.c.createBuffer(1, 1, 22050); s.connect(AU.c.destination); s.start(0);
+        const p = AU.c.resume(); if (p && p.then) p.then(() => { if (!AU.ok) { AU.ok = true; log('Sound: on'); } }, e => log('Sound blocked: ' + e.message));
+      }
     } catch (e) { log('Sound: ' + e.message); }
   }
   // One note: wave, start and end pitch (Hz), length (s), volume, delay (s), which mixer channel.
@@ -814,8 +832,8 @@
     }
   }
   setInterval(musicTick, 60);
-  addEventListener('pointerdown', sndUnlock, true);
-  addEventListener('touchend', sndUnlock, true);
+  // Phones only count some events as a real tap for sound (touchend and click on the iPhone), so listen to all of them.
+  for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(ev, sndUnlock, true);
 
   // ================= CANVAS + LAYOUT =================
   const cv = $('cv'); let ctx = cv.getContext('2d'), CW = 0, CH = 0;
@@ -1492,7 +1510,21 @@
   renderOrient();
   // Sound: home picker and the Sound button on the ride screen (cycles music → effects only → off).
   const SND_LABEL = { all: '♪ Music', fx: '♪ Effects', off: 'Sound off' };
-  function setSound(v) { SOUND = v; store.set('sound', v); if (v !== 'off') { sndUnlock(); sfx('click'); } renderSound(); }
+  function setSound(v) {
+    SOUND = v; store.set('sound', v);
+    if (v !== 'off') { sndUnlock(); setTimeout(() => sfx('click'), 120); } else if (AU.el) AU.el.pause();
+    renderSound();
+  }
+  $('sndTest').addEventListener('click', () => {
+    if (SOUND === 'off') setSound('fx');
+    sndUnlock();
+    setTimeout(() => {
+      sfx('win');
+      const st = $('sndState');
+      st.textContent = !AU.c ? 'This browser has no web audio.' : AU.c.state === 'running' ? 'Playing a fanfare now. Nothing? Turn the volume up.' : `Sound is blocked (${AU.c.state}). Tap Test sound again.`;
+      st.className = 'status' + (AU.c && AU.c.state === 'running' ? ' ok' : ' bad');
+    }, 250);
+  });
   function renderSound() {
     for (const b of document.querySelectorAll('#soundPick button')) b.setAttribute('aria-pressed', b.dataset.s === SOUND ? 'true' : 'false');
     $('bSnd').textContent = SND_LABEL[SOUND] || 'Sound';
