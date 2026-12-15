@@ -10,6 +10,7 @@
      controls) → Done (fuel + effort, upload). Landscape puts the game on the left for the TV; "Sideways" turns the
      ride screen a quarter turn when the phone won't rotate. Games: Space raid, Moto rush and Crypt run. */
   :root {
+    --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
     color-scheme: dark;
     --page: #0b0d10;
     --surface: #15181d;
@@ -326,7 +327,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 15 Dec v21 (game switch, cadence sensor, to go, % FTP)';
+  const VERSION = 'Ride app 15 Dec v22 (full-screen try + screen size log)';
 
   // ---------- small helpers ----------
   const store = {
@@ -755,7 +756,7 @@
   }
   function finishRide() {
     if (!R || R.done) return;
-    R.done = true; BT.target = null; pushTarget(true); sfx('finish');
+    R.done = true; BT.target = null; pushTarget(true); sfx('finish'); leaveFull();
     const s = R.samples, n = s.length;
     const avg = k => n ? Math.round(s.reduce((a, x) => a + x[k], 0) / n) : 0;
     // NP: 30-s rolling average, 4th power mean.
@@ -1800,6 +1801,16 @@
   // ================= WIRING =================
   let wake = null;
   async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
+  // Full screen (hides the browser's address bar) where the browser allows it. iPhone WebKit usually doesn't, so
+  // this logs what happened plus the screen vs page size, to see how much room the browser keeps for itself.
+  function goFull() {
+    const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+    const ins = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || '0';
+    log(`Screen ${screen.width}x${screen.height}, page ${innerWidth}x${innerHeight}, safe L ${ins('--sal')} R ${ins('--sar')} T ${ins('--sat')} B ${ins('--sab')}, full screen ${rq ? 'offered' : 'not offered'}`);
+    if (!rq || document.fullscreenElement || document.webkitFullscreenElement) return;
+    try { const p = rq.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(() => log('Full screen on.'), e => log(`Full screen refused: ${e.message}`)); } catch (e) { log(`Full screen refused: ${e.message}`); }
+  }
+  function leaveFull() { try { if (document.fullscreenElement) document.exitFullscreen(); else if (document.webkitFullscreenElement) document.webkitExitFullscreen(); } catch {} }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && R && !R.done) keepAwake(); });
 
   if (!navigator.bluetooth) { $('noBt').hidden = false; $('cTrainer').disabled = true; $('cHr').disabled = true; }
@@ -1809,8 +1820,8 @@
   $('toSetup').addEventListener('click', () => { $('key').value = KEY; $('ftp').value = FTP; show('setup'); });
   $('backHome').addEventListener('click', () => show('home'));
   $('saveKey').addEventListener('click', checkKey);
-  $('start').addEventListener('click', () => startRide());
-  $('demoBtn').addEventListener('click', () => startRide(DEMO, true));
+  $('start').addEventListener('click', () => { goFull(); startRide(); });
+  $('demoBtn').addEventListener('click', () => { goFull(); startRide(DEMO, true); });
   const GAME_NAME = { space: 'Space', moto: 'Moto', crypt: 'Crypt' };
   function renderGamePick() { for (const b of document.querySelectorAll('#gamePick button')) b.setAttribute('aria-pressed', b.dataset.game === GAME ? 'true' : 'false'); $('bGame').textContent = `${GAME_NAME[GAME] || 'Game'} ↻`; }
   // Mid-ride game switch: the ride (clock, block, ERG, score, samples) carries on; only the game changes.
