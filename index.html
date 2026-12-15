@@ -8,7 +8,7 @@
 <style>
   /* Layout: Home (connect + pick workout + game + screen) → Ride (game on top, big numbers, block bar, profile,
      controls) → Done (fuel + effort, upload). Landscape puts the game on the left for the TV; "Sideways" turns the
-     ride screen a quarter turn when the phone won't rotate. Games: Space raid, Moto rush and Crypt run. */
+     ride screen a quarter turn when the phone won't rotate. Games: Space raid, Moto rush, Crypt run and Gel run. */
   :root {
     --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
     color-scheme: dark;
@@ -64,7 +64,8 @@
   .wo button .d { font-size: 12.5px; color: var(--muted); grid-column: 1; }
   .wo button .t { grid-row: 1 / span 2; grid-column: 2; font: 700 22px var(--num); color: var(--ink-2); }
   .wo button.sel { border-color: var(--accent); background: var(--accent-wash); }
-  #gamePick, #connRow { grid-template-columns: 1fr 1fr 1fr; }
+  #connRow { grid-template-columns: 1fr 1fr 1fr; }
+  #gamePick { grid-template-columns: 1fr 1fr; }
   #gamePick button { text-align: left; font-size: 14px; }
   #gamePick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
   .wo .mini { grid-column: 1 / -1; height: 26px; width: 100%; display: block; }
@@ -218,6 +219,7 @@
       <button type="button" data-game="space" aria-pressed="true">Space raid<br><span class="muted">cadence steers, power fires</span></button>
       <button type="button" data-game="moto" aria-pressed="false">Moto rush<br><span class="muted">cadence steers, power chases</span></button>
       <button type="button" data-game="crypt" aria-pressed="false">Crypt run<br><span class="muted">cadence strafes, power blasts</span></button>
+      <button type="button" data-game="maze" aria-pressed="false">Gel run<br><span class="muted">cadence = autopilot, power = speed</span></button>
     </div>
 
     <h2>4 · Screen</h2>
@@ -327,7 +329,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 15 Dec v22 (full-screen try + screen size log)';
+  const VERSION = 'Ride app 15 Dec v23 (Crypt hands + random crates + grenades; Gel run maze)';
 
   // ---------- small helpers ----------
   const store = {
@@ -617,7 +619,7 @@
     R = { w, blocks, total: acc, t: 0, frac: 0, paused: false, autoPaused: false, idle: 0, scale: 1, demo: forceDemo === true || !BT.dev, show: forceDemo === true,
       samples: [], dist: 0, score: 0, streak: 0, best: 0, hits: 0, blockHits: 0, blockIdx: 0, startedAt: null, endArm: 0, lastTick: performance.now(), trace: [] };
     if (R.demo && BT.dev) { BT.target = null; pushTarget(true); }   // demo ignores the trainer: no ERG
-    resetSpace(); resetMoto(); resetCrypt(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${w.name}${R.demo ? ' (demo)' : ''}`);
+    resetSpace(); resetMoto(); resetCrypt(); resetMaze(); pops = []; show('ride'); keepAwake(); log(`Ride started: ${w.name}${R.demo ? ' (demo)' : ''}`);
     $('bPause').textContent = 'Pause'; $('banner').textContent = R.show ? 'DEMO MODE' : R.demo ? 'DEMO: NO TRAINER' : 'PEDAL TO START';
     if (!R.demo) store.set('active', { name: w.name, at: Date.now() });
     R.ctlUntil = Date.now() + 6000; setCtl(); sndUnlock(); AU.step = 0; AU.next = 0;
@@ -879,9 +881,12 @@
     omega: () => { tone('sawtooth', 300, 60, .6, .5); tone('sine', 70, 30, .8, 1); hiss(.5, .5, 0, null, 600); },   // Omega launch
     saw: () => { const f = 95 + Math.random() * 25; tone('sawtooth', f, f * .9, .11, .3); tone('square', f * 2.02, f * 1.8, .09, .1); hiss(.09, .22, 0, null, 2500); },   // two-stroke buzz
     sting: () => { tone('sawtooth', 110, 98, .7, .5); tone('sawtooth', 155.6, 139, .7, .4); hiss(.35, .5, 0, null, 400); tone('square', 880, 830, .5, .12, .05); },   // ambush: low tritone stab
+    grenade: () => { tone('square', 1500, 1500, .02, .3); hiss(.22, .35, .05, null, 1400); tone('triangle', 420, 900, .18, .15, .05); },   // pin click + whoosh
+    chomp: () => { const up = (AU.chomp = !AU.chomp); tone('square', up ? 330 : 440, up ? 520 : 300, .06, .22); },   // maze dots
+    eat: () => notes([392, 523, 659, 784], 'square', .05, .4, .045),
     wep: () => { tone('square', 300, 300, .03, .4); tone('square', 620, 620, .03, .4, .09); notes([523, 784, 1047], 'triangle', .06, .45, .06); },   // cock + chime
   };
-  const GAP = { saw: .085, coin: .07, shoot: .12, blast: .1, tick: .09, hurt: .2, kill: .06, pistol: .1, shotgun: .3, chaingun: .085, rocket: .3, bigboom: .2, plasma: .1 };   // shortest gap between repeats (s)
+  const GAP = { chomp: .1, grenade: .3, saw: .085, coin: .07, shoot: .12, blast: .1, tick: .09, hurt: .2, kill: .06, pistol: .1, shotgun: .3, chaingun: .085, rocket: .3, bigboom: .2, plasma: .1 };   // shortest gap between repeats (s)
   function sfx(name) {
     if (SOUND === 'off' || !AU.c || AU.c.state !== 'running' || !SFX[name]) return;
     const now = AU.c.currentTime; if (now - (AU.last[name] || 0) < (GAP[name] || 0)) return; AU.last[name] = now;
@@ -889,8 +894,8 @@
   }
   // A sound for each of the games' pop-up messages.
   function popSound(t) {
-    sfx(/AMBUSH/.test(t) ? 'sting' : /INCOMING|RIVAL BOSS|GOLEM!/.test(t) ? 'boss' : /\+500/.test(t) ? 'win' : /^(OVERDRIVE|NITRO|RAGE)$/.test(t) ? 'power'
-      : /\+50$/.test(t) ? 'kill' : /^(HIT|CONE|OIL|BURNED)!$/.test(t) ? 'hurt' : /DOWN$|SPUN OUT|BROKEN/.test(t) ? 'lose'
+    sfx(/AMBUSH/.test(t) ? 'sting' : /INCOMING|RIVAL BOSS|GOLEM!|WARDEN!/.test(t) ? 'boss' : /\+500/.test(t) ? 'win' : /^(OVERDRIVE|NITRO|RAGE|GEL POWER!)$/.test(t) ? 'power'
+      : /^DRONE \+/.test(t) ? 'eat' : /\+50$/.test(t) ? 'kill' : /^(HIT|CONE|OIL|BURNED|CAUGHT)!$/.test(t) ? 'hurt' : /DOWN$|SPUN OUT|BROKEN/.test(t) ? 'lose'
       : /\+1$|STREAK$/.test(t) ? 'life' : /ESCAPED|GOT AWAY/.test(t) ? 'miss' : /BLOCK CLEAR/.test(t) ? 'clear'
       : /SKIPPED|%$/.test(t) ? 'click' : '');
   }
@@ -1018,7 +1023,7 @@
     const dt = Math.min(.1, (now - lastF) / 1000); lastF = now;
     const running = R.startedAt && !R.paused && !R.autoPaused;
     smoothT += ((R.t + (running ? Math.min(1, (now - R.lastTick) / 1000) : 0)) - smoothT) * Math.min(1, dt * 6);
-    if (GAME === 'space') drawSpace(dt, running, now); else if (GAME === 'crypt') drawCrypt(dt, running, now); else drawMoto(dt, running, now);
+    if (GAME === 'space') drawSpace(dt, running, now); else if (GAME === 'crypt') drawCrypt(dt, running, now); else if (GAME === 'maze') drawMaze(dt, running, now); else drawMoto(dt, running, now);
     requestAnimationFrame(frame);
   }
 
@@ -1242,6 +1247,8 @@
     { name: 'CHAINGUN', rate: 110, dmg: .45, aim: .2, col: '#fab219', snd: 'chaingun', fl: .3 },
     { name: 'ROCKETS', rate: 1000, dmg: 4, aim: .24, col: '#ff7a45', snd: 'rocket', fl: .45, splash: 2.5 },
     { name: 'PLASMA', rate: 180, dmg: .9, aim: .25, col: '#38d0e0', snd: 'plasma', fl: .32 },
+    // Lobbed: flies in an arc and bursts where it lands, hurting everything close to it.
+    { name: 'GRENADES', rate: 1300, dmg: 3, aim: .3, col: '#9bd35a', snd: 'grenade', fl: 0, lob: true, splash: 3 },
     // The last and biggest: charges for 3 s, then fires an energy ball that bursts into a green blast, wiping out
     // every crawler and fireball in sight and tearing 15% off the golem.
     { name: 'OMEGA', rate: 3000, dmg: 0, aim: 1, col: '#7dff5a', snd: 'omega', fl: .7, omega: true },
@@ -1249,7 +1256,12 @@
   function resetCrypt() {
     Object.assign(CG, { lat: null, D: 0, items: [], foes: [], balls: [], boss: null, bossBlock: -1, armour: 3, rage: 0, regen: 0, hit: 0,
       tG: 0, tB: 0, tF: 0, tFire: 0, tBig: 0, tBossFire: 0, clock: 0, flash: 0, tracer: null, bob: 0,
-      wep: 0, nextWep: 1, tW: 0, kick: 0, spin: 0, corners: [], nextCorner: 30, orb: null, nova: 0, charged: false });
+      wep: 0, tW: 0, kick: 0, spin: 0, corners: [], nextCorner: 30, orb: null, nova: 0, charged: false, nades: [] });
+  }
+  // Crates hold a random weapon (never the one you're holding). OMEGA turns up half as often as the rest.
+  function pickWep() {
+    const pool = []; for (let i = 1; i < WEP.length; i++) if (i !== CG.wep) { pool.push(i); if (!WEP[i].omega) pool.push(i); }
+    return pool[Math.floor(Math.random() * pool.length)];
   }
   // Corners: the corridor dog-legs left or right every 45–85 units. A corner moves the corridor sideways by a (in
   // corridor half-widths) over CLEN units, with a smooth S. The camera follows the corridor's heading, so you see
@@ -1263,21 +1275,54 @@
   function drawGun(g, name, gx, gy, gs, H, glow, spin, loaded, charge, now) {
     const R4 = (x0, y0, x1, y1, c) => { g.fillStyle = c; g.fillRect(gx + gs * x0, gy - gs * y1, gs * (x1 - x0), gs * (y1 - y0)); };   // x across, y up from gy
     const bottom = (H - gy) / gs + .05;
+    // A hand gripping the weapon at (x, y) in gun units (y up), radius r. The sleeved forearm runs down off the
+    // bottom of the screen towards side (-1 left, 1 right); rot tilts the fist; open = fingers spread (after a throw).
+    const HAND = (x, y, r, side, rot, open) => {
+      const cx = gx + gs * x, cy = gy - gs * y, rr = gs * r;
+      g.lineCap = 'round';
+      g.strokeStyle = '#2f3540'; g.lineWidth = rr * 1.55; g.beginPath(); g.moveTo(cx, cy + rr * .3); g.lineTo(cx + side * gs * .55, H + gs * .4); g.stroke();   // sleeve
+      g.strokeStyle = '#4a5363'; g.lineWidth = rr * 1.7; g.beginPath(); g.moveTo(cx + side * rr * .55, cy + rr * 1.1); g.lineTo(cx + side * rr * .75, cy + rr * 1.5); g.stroke();   // cuff
+      g.lineCap = 'butt';
+      g.save(); g.translate(cx, cy); g.rotate(rot);
+      g.fillStyle = '#c98d63'; g.beginPath(); g.ellipse(0, 0, rr * 1.05, rr * .82, 0, 0, 7); g.fill();   // fist
+      if (open) for (let i = 0; i < 4; i++) { g.fillStyle = '#d9a27a'; g.beginPath(); g.ellipse(-rr * .6 + i * rr * .4, -rr * 1.05, rr * .16, rr * .42, (i - 1.5) * .15, 0, 7); g.fill(); }   // spread fingers
+      else for (let i = 0; i < 4; i++) { g.fillStyle = i % 2 ? '#d9a27a' : '#e4b08a'; g.beginPath(); g.arc(-rr * .6 + i * rr * .4, -rr * .5, rr * .27, 0, 7); g.fill(); }   // knuckles over the grip
+      g.strokeStyle = '#8a5a3c'; g.lineWidth = Math.max(1, rr * .07);
+      if (!open) for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(-rr * .8 + i * rr * .4, -rr * .3); g.lineTo(-rr * .8 + i * rr * .4, rr * .2); g.stroke(); }   // finger creases
+      g.fillStyle = '#b97f58'; g.beginPath(); g.ellipse(-side * rr * .85, rr * .05, rr * .26, rr * .42, -side * .5, 0, 7); g.fill();   // thumb
+      g.restore();
+    };
     if (name === 'PISTOL') {
-      g.fillStyle = '#2a2420'; g.beginPath(); g.moveTo(gx - gs * .42, H); g.lineTo(gx - gs * .22, gy - gs * .5); g.lineTo(gx + gs * .22, gy - gs * .5); g.lineTo(gx + gs * .42, H); g.fill();   // gloved hands
       R4(-.15, .45, .15, 1.04, '#3b3f47'); R4(-.15, .95, .15, 1.04, '#5a606b'); R4(-.03, 1.04, .03, 1.09, '#9aa3ad');   // slide, top, sight
-      R4(-.17, -bottom, .17, .5, '#24272d');                                                                          // grip
+      R4(-.17, -bottom, .17, .5, '#24272d'); R4(-.12, .38, .12, .46, '#3b3f47');                                   // grip, trigger guard
+      HAND(-.1, .26, .2, -1, .25); HAND(.04, .42, .21, 1, -.1);                                                    // left hand cups, right hand grips
+    } else if (name === 'GRENADES') {
+      // right hand holds the grenade up, ready; just after a throw the open hand is up and forward, then it drops back
+      const lift = loaded ? 0 : Math.max(0, 1 - charge / .6);
+      if (loaded) {
+        const cx = gx + gs * .1, cy = gy - gs * .62;
+        g.fillStyle = '#4f6b2a'; g.beginPath(); g.ellipse(cx, cy, gs * .2, gs * .25, 0, 0, 7); g.fill();
+        g.strokeStyle = '#3a5020'; g.lineWidth = gs * .025; for (const k of [-.08, 0, .08]) { g.beginPath(); g.moveTo(cx - gs * .19, cy + gs * k * 2); g.lineTo(cx + gs * .19, cy + gs * k * 2); g.stroke(); }   // pineapple segments
+        R4(.02, .86, .18, .93, '#9aa3ad'); R4(.15, .62, .2, .93, '#9aa3ad');                                         // fuse cap and lever
+        g.strokeStyle = '#c3c6cc'; g.lineWidth = gs * .02; g.beginPath(); g.arc(cx - gs * .12, cy - gs * .3, gs * .07, 0, 7); g.stroke();   // pin ring
+      }
+      HAND(.12 + lift * .1, .42 + lift * .55, .22, 1, -.2 - lift * .4, !loaded);
+      HAND(-.45, .05, .19, -1, .5);                                                                                // left hand low, steadying
     } else if (name === 'CHAINSAW') {
       R4(-.08, 1.0, .08, 1.5, '#9aa3ad'); g.fillStyle = '#9aa3ad'; g.beginPath(); g.arc(gx, gy - gs * 1.5, gs * .08, 0, 7); g.fill();   // guide bar, rounded tip
       g.fillStyle = '#e8ecf0'; for (let i = 0; i < 9; i++) { const y = 1.0 + ((i / 9 + spin * .02) % 1) * .5; R4(-.11, y, -.08, y + .025, '#e8ecf0'); R4(.08, y, .11, y + .025, '#e8ecf0'); }   // running chain teeth
       R4(-.3, .45, .3, 1.0, '#c8452a'); R4(-.3, .9, .3, 1.0, '#e0623e'); R4(-.18, .55, .18, .62, '#2b2f36'); R4(-.18, .7, .18, .77, '#2b2f36');   // engine with cooling fins
       R4(-.42, .2, -.3, .7, '#2b2f36'); R4(.3, .2, .42, .7, '#2b2f36'); R4(-.42, .2, .42, .28, '#2b2f36');                                       // handle frame
-      g.fillStyle = '#2a2420'; g.beginPath(); g.moveTo(gx - gs * .5, H); g.lineTo(gx - gs * .38, gy - gs * .3); g.lineTo(gx + gs * .38, gy - gs * .3); g.lineTo(gx + gs * .5, H); g.fill();   // gloves
+      HAND(-.36, .42, .17, -1, .1); HAND(.36, .42, .17, 1, -.1);                                                 // both hands on the handle frame
     } else if (name === 'SHOTGUN') {
+      // pump action: a moment after each shot the left hand racks the pump back and forward (the sound's two clicks)
+      const pk = charge > .42 && charge < .75 ? Math.sin(Math.PI * (charge - .42) / .33) * .2 : 0;
       R4(-.45, -bottom, .45, .32, '#6a3f1e'); R4(-.45, .26, .45, .32, '#80502a');                                    // stock
       R4(-.2, .3, -.02, 1.35, '#3b3f47'); R4(.02, .3, .2, 1.35, '#3b3f47'); R4(-.2, 1.25, .2, 1.35, '#5a606b');     // twin barrels
       g.fillStyle = '#0d0d0d'; for (const x of [-.11, .11]) { g.beginPath(); g.arc(gx + gs * x, gy - gs * 1.31, gs * .05, 0, 7); g.fill(); }
-      R4(-.26, .55, .26, .88, '#7a4a24'); for (let i = 0; i < 4; i++) R4(-.26, .6 + i * .07, .26, .62 + i * .07, '#5c3519');   // pump grip
+      R4(-.26, .55 - pk, .26, .88 - pk, '#7a4a24'); for (let i = 0; i < 4; i++) R4(-.26, .6 + i * .07 - pk, .26, .62 + i * .07 - pk, '#5c3519');   // pump grip
+      HAND(.24, .1, .22, 1, -.25);                                                                                   // right hand on the stock
+      HAND(-.06, .74 - pk, .2, -1, .15);                                                                             // left hand on the pump
     } else if (name === 'CHAINGUN') {
       const bar = [];
       for (let k = 0; k < 4; k++) { const a = spin + k * Math.PI / 2; bar.push({ x: Math.cos(a) * .16, d: Math.sin(a) }); }
@@ -1285,11 +1330,14 @@
       for (const b of bar) R4(b.x - .05, .5, b.x + .05, 1.3, shade([70, 75, 85], .65 + .35 * (b.d + 1) / 2));      // spinning barrels
       R4(-.24, 1.12, .24, 1.2, '#2b2f36'); R4(-.24, .78, .24, .86, '#2b2f36');                                       // barrel clamps
       R4(-.42, -bottom, .42, .55, '#4a5060'); R4(-.42, .48, .42, .55, '#6b7280'); R4(.24, .1, .36, .4, '#fab219');   // body, ammo light
+      R4(-.56, .5, -.42, .78, '#2b2f36');                                                                            // carry handle
+      HAND(-.5, .64, .18, -1, .35); HAND(.36, .16, .21, 1, -.15);
     } else if (name === 'ROCKETS') {
       R4(-.31, -bottom, .31, 1.25, '#4b5a2a'); R4(-.31, .35, .31, .43, '#38431f'); R4(-.31, .9, .31, .98, '#38431f');   // tube and rings
       R4(.31, .5, .43, .8, '#2b2f36'); R4(.34, .72, .4, .78, '#ff4d4d');                                              // side sight
       g.fillStyle = '#151515'; g.beginPath(); g.ellipse(gx, gy - gs * 1.25, gs * .28, gs * .08, 0, 0, 7); g.fill();
       if (loaded) { g.fillStyle = '#d9412b'; g.beginPath(); g.ellipse(gx, gy - gs * 1.25, gs * .14, gs * .05, 0, 0, 7); g.fill(); }   // warhead
+      HAND(-.34, .62, .2, -1, .3); HAND(.38, .3, .2, 1, -.2);
     } else if (name === 'OMEGA') {   // big cannon: wide body, green vents, three prongs, an orb that grows as it charges
       g.fillStyle = '#4a5262'; g.beginPath(); g.moveTo(gx - gs * .7, H); g.lineTo(gx - gs * .42, gy - gs * 1.05); g.lineTo(gx + gs * .42, gy - gs * 1.05); g.lineTo(gx + gs * .7, H); g.fill();
       R4(-.42, .95, .42, 1.08, '#6b7486');
@@ -1301,10 +1349,12 @@
         g.shadowColor = '#7dff5a'; g.shadowBlur = 20 * charge; g.fillStyle = `rgba(125,255,90,${.4 + .5 * charge})`; g.beginPath(); g.arc(gx, gy - gs * 1.3, r * 1.5, 0, 7); g.fill();
         g.fillStyle = '#d8ffcc'; g.beginPath(); g.arc(gx, gy - gs * 1.3, r * .7, 0, 7); g.fill(); g.shadowBlur = 0;
       }
+      HAND(-.6, .4, .24, -1, .35); HAND(.6, .4, .24, 1, -.35);
     } else {   // PLASMA: the glowing-coil rifle
       g.fillStyle = '#2b2f36'; g.beginPath(); g.moveTo(gx - gs * .55, H); g.lineTo(gx - gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .3, gy - gs * 1.2); g.lineTo(gx + gs * .55, H); g.fill();
       R4(-.22, 1.05, .22, 1.3, '#4a5060');
       g.fillStyle = glow; for (let i = 0; i < 3; i++) g.fillRect(gx - gs * .38 + i * gs * .02, gy - gs * (.9 - i * .28), gs * (.76 - i * .04), gs * .08);
+      HAND(-.46, .36, .2, -1, .35); HAND(.46, .36, .2, 1, -.35);
     }
   }
   function drawCrypt(dt, running, now) {
@@ -1356,7 +1406,7 @@
       }
       for (const k of CG.corners) if (k.spawned && !k.sprung && CG.D > k.z + CLEN * .4) { k.sprung = true; if (CG.foes.some(f => f.wake === k.z + CLEN * .5 && f.hp > 0)) pop('AMBUSH!', '#ff4d6d'); }
       CG.tW += dt;
-      if (CG.tW > (R.show ? 25 : 35)) { CG.tW = 0; CG.items.push({ z: CG.D + CFAR, lat: L(mid), kind: 'wep', w: CG.nextWep }); }   // weapon crate on the strip (quicker in Demo so people see the whole arsenal)
+      if (CG.tW > (R.show ? 25 : 35)) { CG.tW = 0; CG.items.push({ z: CG.D + CFAR, lat: L(mid), kind: 'wep', w: pickWep() }); }   // weapon crate on the strip, random weapon inside (quicker in Demo)
       if (CG.tF > 6 && !CG.boss) {
         CG.tF = 0; const lo = strict ? band[0] : 80, hi = strict ? band[1] : 100;
         for (let k = 0; k < 3; k++) CG.foes.push({ z: CG.D + CFAR - k * 4, lat: L(lo + Math.random() * (hi - lo)), hp: 2, ph: Math.random() * 6, flash: 0 });
@@ -1384,6 +1434,16 @@
         // charge (sound at halfway), fire the ball, it bursts about half a second later
         if (onP && !CG.charged && CG.tFire > rate * .5) { CG.charged = true; sfx('charge'); }
         if (onP && CG.tFire > rate) { CG.tFire = 0; CG.charged = false; CG.flash = .15; CG.kick = 1; sfx('omega'); CG.orb = { dz: 1.6, lat: CG.lat, t: 0 }; }
+      } else if (Wp.lob) {
+        // grenade: lobbed at the nearest thing lined up (or 9 ahead if nothing is), lands where it will be, then bursts
+        if (onP && CG.tFire > rate) {
+          CG.tFire = 0; CG.kick = 1; sfx(Wp.snd);
+          let best = null, bz = 16;
+          for (const f of CG.foes) { const dz = f.z - CG.D; if (f.hp > 0 && dz > 2 && dz < bz && Math.abs(f.lat - CG.lat) < .45) { best = f; bz = dz; } }
+          if (CG.boss) { const dz = CG.boss.z - CG.D; if (dz > 2 && dz < bz + 2) { best = CG.boss; bz = dz; } }
+          const T = .75, tz = best ? best.z - (best === CG.boss ? -spd * T : 1.5 * T) : CG.D + 9 + spd * T;
+          CG.nades.push({ z0: CG.D + 1.4, tz, lat0: CG.lat, lat1: best ? best.lat : CG.lat, t: 0, T });
+        }
       } else if (onP && CG.tFire > rate) {
         CG.tFire = 0; CG.flash = .08; CG.kick = 1; sfx(Wp.snd);
         let best = null, bz = 1e9;
@@ -1410,7 +1470,7 @@
       CG.items = CG.items.filter(it => {
         const dzNow = it.z - CG.D, dzPrev = it.z - D0;
         if (dzPrev > 1.2 && dzNow <= 1.2 && Math.abs(it.lat - CG.lat) < (it.kind === 'gem' ? .14 : it.kind === 'wep' ? .24 : .2)) {
-          if (it.kind === 'wep') { CG.wep = it.w; CG.nextWep = it.w % (WEP.length - 1) + 1; addScore(100, WEP[it.w].name + '!', WEP[it.w].col); sfx('wep'); }
+          if (it.kind === 'wep') { CG.wep = it.w; CG.tFire = 0; CG.charged = false; addScore(100, WEP[it.w].name + '!', WEP[it.w].col); sfx('wep'); }
           else if (it.kind === 'rage') { CG.rage = 10; addScore(100, 'RAGE', '#ff4d6d'); } else addScore(10 * mult() * (CG.rage > 0 ? 2 : 1));
           return false;
         }
@@ -1450,6 +1510,21 @@
         }
       }
     }
+    // Grenades in flight: burst on landing, hurting everything within splash range of where they land
+    if (running) for (const N of CG.nades) {
+      N.t += dt; if (N.t < N.T) continue;
+      N.done = true; sfx('bigboom');
+      const Wg = WEP.find(w => w.lob), q = proj(Math.max(1.3, N.tz - CG.D), N.lat1), y = q.y - q.k * .15;
+      boom(q.x, y, '#ff7a45', 26); boom(q.x, y, '#ffd27a', 14); boom(q.x, y, '#9bd35a', 8); CG.flash = Math.max(CG.flash, .06);
+      let n = 0;
+      for (const f of CG.foes) if (f.hp > 0 && Math.abs(f.z - N.tz) < Wg.splash && Math.abs(f.lat - N.lat1) < .5) { f.hp -= Wg.dmg; f.flash = .1; if (f.hp <= 0) n++; }
+      if (n) addScore(50 * n, n > 1 ? `MULTI KILL +${50 * n}` : '+50', '#9bd35a');
+      if (CG.boss && Math.abs(CG.boss.z - N.tz) < Wg.splash + 1) {
+        const B = CG.boss; B.hp -= Wg.dmg * 2; B.flash = .2; addScore(5);
+        if (B.hp <= 0) { boom(q.x, y, '#ff7a45', 60); addScore(500, 'GOLEM DOWN +500', '#b6e34c'); CG.boss = null; }
+      }
+    }
+    CG.nades = CG.nades.filter(N => !N.done);
     CG.nova = Math.max(0, CG.nova - dt);
     for (const f of CG.foes) f.flash = Math.max(0, f.flash - dt); if (CG.boss) CG.boss.flash = Math.max(0, CG.boss.flash - dt);
     // ---- draw the corridor, far to near ----
@@ -1531,11 +1606,19 @@
       const a = CG.nova / .8; g.fillStyle = `rgba(125,255,90,${a * .55})`; g.fillRect(0, 0, W, H);
       g.strokeStyle = `rgba(216,255,204,${a})`; g.lineWidth = px * 3; g.beginPath(); g.arc(W / 2, hz, (1 - a) * W * .8 + 10, 0, 7); g.stroke();   // shock ring
     }
+    // grenades in flight: a tumbling green ball on an arc
+    for (const N of CG.nades) {
+      const k = Math.min(1, N.t / N.T), z = N.z0 + (N.tz - N.z0) * k, dz = Math.max(1.3, z - CG.D), p = proj(dz, N.lat0 + (N.lat1 - N.lat0) * k);
+      const y = p.y - p.k * (.15 + 1.1 * Math.sin(Math.PI * k) * Math.min(1, 6 / dz)), r = Math.max(3, p.k * .045);
+      g.fillStyle = '#4f6b2a'; g.beginPath(); g.arc(p.x, y, r, 0, 7); g.fill();
+      g.fillStyle = '#9bd35a'; g.beginPath(); g.arc(p.x - r * .3, y - r * .3, r * .4, 0, 7); g.fill();
+      g.fillStyle = '#9aa3ad'; g.fillRect(p.x - r * .2 + Math.cos(N.t * 18) * r, y - r * 1.2 + Math.sin(N.t * 18) * r * .4, r * .5, r * .5);   // lever spinning off
+    }
     // ---- tracer, sparks, weapon ----
-    const Wd = WEP[CG.wep], gs = Math.min(W, H * 1.6) * .14 * ({ PISTOL: 1.6, CHAINSAW: 1.3, SHOTGUN: 1.35, CHAINGUN: 1.4, ROCKETS: 1.2, PLASMA: 1, OMEGA: 1.25 }[Wd.name]);   // per-gun size
+    const Wd = WEP[CG.wep], gs = Math.min(W, H * 1.6) * .14 * ({ PISTOL: 1.6, CHAINSAW: 1.3, SHOTGUN: 1.35, CHAINGUN: 1.4, ROCKETS: 1.2, PLASMA: 1, OMEGA: 1.25, GRENADES: 1.35 }[Wd.name]);   // per-gun size
     const shake = Wd.name === 'CHAINSAW' && onP && running ? (Math.random() - .5) * gs * .05 : 0;   // the saw judders while it runs
     const gx = W / 2 + Math.sin(CG.bob) * W * .015 + shake, gy = H + Math.abs(Math.cos(CG.bob)) * H * .02 + (Wd.name === 'CHAINSAW' ? Math.abs(shake) : CG.kick * gs * .22);   // bob + recoil
-    const mz = gy - gs * ({ PISTOL: 1.08, CHAINSAW: 1.5, SHOTGUN: 1.35, CHAINGUN: 1.3, ROCKETS: 1.25, PLASMA: 1.3, OMEGA: 1.3 }[Wd.name]);   // muzzle height
+    const mz = gy - gs * ({ PISTOL: 1.08, CHAINSAW: 1.5, SHOTGUN: 1.35, CHAINGUN: 1.3, ROCKETS: 1.25, PLASMA: 1.3, OMEGA: 1.3, GRENADES: .7 }[Wd.name]);   // muzzle height
     const tr = CG.tracer;
     if (tr && tr.life > 0) {
       const tw = WEP[tr.w ?? CG.wep];
@@ -1569,6 +1652,241 @@
     g.fillStyle = '#ffffff'; g.fillText('ARMOUR', 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < CG.armour ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
     if (CG.rage > 0) { g.fillStyle = '#ff4d6d'; g.fillText(`RAGE ${Math.ceil(CG.rage)}`, 6, H - 8 - px * 6); }
     g.fillStyle = Wd.col; g.textAlign = 'right'; g.fillText(Wd.name, W - 6, H - 8); g.textAlign = 'left';   // current weapon
+    pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
+    for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12 + (p.row || 0) * px * 6); }
+    g.globalAlpha = 1; g.textAlign = 'left';
+    g.fillStyle = 'rgba(0,0,0,.15)'; for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
+  }
+
+  // ================= GEL RUN (original neon maze chase) =================
+  // You're the muncher in a neon maze. Power on target = full speed (the drones can't keep up); off target you slow
+  // down and they close in. Cadence in the rpm band = smart autopilot: it heads for the nearest dots and steers clear
+  // of drones. Out of the band it wanders and stops dodging. Energy gels in the corners turn the drones blue for 8 s,
+  // so you can eat them. Every hard block sends in the Warden: big, relentless, and only beatable while a gel is
+  // working (a fresh gel drops when it arrives). The maze turns on its side to fit a portrait screen.
+  const MAZE = [
+    '#####################',
+    '#o.......###.......o#',
+    '#.##.###.###.###.##.#',
+    '#...................#',
+    '#.##.#.##   ##.#.##.#',
+    '#....#.#HHHHH#.#....#',
+    '#.##.#.#HHHHH#.#.##.#',
+    '#.##.#.#######.#.##.#',
+    '#...................#',
+    '#.##.###.#.#.###.##.#',
+    '#o...#...#.#...#...o#',
+    '#...................#',
+    '#####################'];
+  const MCOLS = 21, MROWS = 13, PEN = [10, 5], START = [10, 10], GELS = [[1, 1], [19, 1], [1, 10], [19, 10]];
+  const MDIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const DRONE_COLS = ['#ff5a5a', '#38d0e0', '#a78bfa', '#fab219'], CORNERS = [[19, 1], [1, 1], [19, 11], [1, 11]];
+  const mwall = (c, r) => r < 0 || r >= MROWS || c < 0 || c >= MCOLS || MAZE[r][c] === '#';
+  const MZ = {};
+  const mzActor = (c, r, extra) => Object.assign({ c, r, nc: c, nr: r, p: 1, dc: 0, dr: 0 }, extra);
+  const mzPos = a => [a.c + (a.nc - a.c) * a.p, a.r + (a.nr - a.r) * a.p];
+  function mzPlace() {
+    MZ.me = mzActor(START[0], START[1]);
+    MZ.drones = DRONE_COLS.map((col, i) => mzActor(8 + i + (i > 1 ? 1 : 0), 5 + (i % 2), { col, i, fr: 0, wait: 1 + i * 2.5 }));
+    if (MZ.warden) MZ.warden = mzActor(PEN[0], PEN[1], { wait: 2 });
+  }
+  function mzDots() { MZ.dots = MAZE.map(row => [...row].map(ch => ch === '.' ? 1 : ch === 'o' ? 2 : 0)); MZ.left = MZ.dots.flat().filter(Boolean).length; }
+  function resetMaze() {
+    Object.assign(MZ, { lives: 3, gel: 0, chain: 0, clock: 0, bossBlock: -1, warden: null, level: 1, hit: 0, regen: 0, cache: null, ms: 0 });
+    mzDots(); mzPlace();
+  }
+  // Breadth-first search from (c, r): the first step towards the nearest tile where goal() holds, avoiding blocked().
+  function mzPath(c, r, goal, blocked) {
+    const seen = new Set([c + ',' + r]), q = [];
+    for (const [dc, dr] of MDIRS) { const x = c + dc, y = r + dr, k = x + ',' + y; if (!mwall(x, y) && !(blocked && blocked(x, y)) && !seen.has(k)) { seen.add(k); q.push([x, y, dc, dr]); } }
+    for (let i = 0; i < q.length; i++) {
+      const [x, y, fc, fr] = q[i]; if (goal(x, y)) return [fc, fr];
+      for (const [dc, dr] of MDIRS) { const nx = x + dc, ny = y + dr, k = nx + ',' + ny; if (!mwall(nx, ny) && !seen.has(k) && !(blocked && blocked(nx, ny))) { seen.add(k); q.push([nx, ny, fc, fr]); } }
+    }
+    return null;
+  }
+  // Every open way out of a tile, but not straight back unless it's a dead end.
+  function mzOpts(a) { const o = MDIRS.filter(([dc, dr]) => !mwall(a.c + dc, a.r + dr)); const f = o.filter(([dc, dr]) => !(dc === -a.dc && dr === -a.dr && (dc || dr))); return f.length ? f : o; }
+  const pick1 = o => o[Math.floor(Math.random() * o.length)];
+  function mzChooseMe(smart) {
+    const a = MZ.me;
+    if (smart) {
+      const threats = MZ.drones.filter(d => !d.fr && d.wait <= 0).map(mzPos);
+      if (MZ.warden && MZ.gel <= 0 && MZ.warden.wait <= 0) threats.push(mzPos(MZ.warden));
+      const near = (x, y, k) => threats.some(([tx, ty]) => Math.abs(tx - x) + Math.abs(ty - y) <= k);
+      const blocked = (x, y) => near(x, y, 1.6);
+      let step = null;
+      if (MZ.gel > 1.5) {   // gel working: hunt
+        const prey = MZ.drones.filter(d => d.fr && d.wait <= 0).map(d => [d.nc, d.nr]); if (MZ.warden && MZ.warden.wait <= 0) prey.push([MZ.warden.nc, MZ.warden.nr]);
+        if (prey.length) step = mzPath(a.c, a.r, (x, y) => prey.some(([qx, qy]) => qx === x && qy === y));
+      }
+      if (!step && near(a.c, a.r, 4)) step = mzPath(a.c, a.r, (x, y) => MZ.dots[y][x] === 2, blocked);   // chased: run for a gel
+      if (!step) step = mzPath(a.c, a.r, (x, y) => MZ.dots[y][x] > 0, blocked);
+      if (!step) step = mzPath(a.c, a.r, (x, y) => !near(x, y, 3));                                       // cornered: just get clear
+      if (step) return step;
+    }
+    const o = mzOpts(a), straight = o.find(([dc, dr]) => dc === a.dc && dr === a.dr);
+    return straight && Math.random() < .65 ? straight : pick1(o);
+  }
+  function mzChooseDrone(d, chase) {
+    const o = mzOpts(d), me = MZ.me;
+    if (d.fr) return pick1(o);
+    if (MAZE[d.r][d.c] === 'H' || (d.r === 4 && d.c >= 9 && d.c <= 11)) { const s = mzPath(d.c, d.r, (x, y) => x === 10 && y === 3); if (s) return s; }   // out of the pen first
+    let tx = me.nc, ty = me.nr;
+    if (!chase) [tx, ty] = CORNERS[d.i];                                                     // scatter: each to its own corner
+    else if (d.i === 1) { tx += me.dc * 4; ty += me.dr * 4; }                                // cuts you off
+    else if (d.i === 3 && Math.abs(d.c - me.c) + Math.abs(d.r - me.r) < 6) [tx, ty] = CORNERS[3];   // shy one
+    if (Math.random() < .12) return pick1(o);
+    let best = o[0], bd = 1e9; for (const s of o) { const x = d.c + s[0] - tx, y = d.r + s[1] - ty, dd = x * x + y * y; if (dd < bd) { bd = dd; best = s; } }
+    return best;
+  }
+  function mzMove(a, spd, dt, choose) {
+    a.p += spd * dt;
+    for (let n = 0; a.p >= 1 && n < 3; n++) {
+      a.p -= 1; a.c = a.nc; a.r = a.nr;
+      if (a === MZ.me) { mzEat(); if (a !== MZ.me) return; }   // a cleared maze re-places everyone
+      const s = choose(a) || [0, 0]; a.dc = s[0]; a.dr = s[1]; a.nc = a.c + s[0]; a.nr = a.r + s[1];
+      if (!s[0] && !s[1]) { a.p = 1; break; }
+    }
+  }
+  function mzEat() {
+    const { c, r } = MZ.me, v = MZ.dots[r][c]; if (!v) return;
+    MZ.dots[r][c] = 0; MZ.left--;
+    if (v === 1) { R.score += 10 * mult(); sfx('chomp'); }
+    else {
+      MZ.gel = 8; MZ.chain = 0; addScore(100, 'GEL POWER!', '#b6e34c');
+      for (const d of MZ.drones) if (d.wait <= 0) { d.fr = 1; [d.c, d.nc] = [d.nc, d.c]; [d.r, d.nr] = [d.nr, d.r]; d.dc = -d.dc; d.dr = -d.dr; d.p = 1 - d.p; }   // they turn and run
+    }
+    if (MZ.left <= 0) { addScore(500, `MAZE ${MZ.level} CLEAR +500`, '#b6e34c'); MZ.level++; mzDots(); mzPlace(); MZ.gel = 0; }
+  }
+  function mzCaught() {
+    MZ.lives--; MZ.hit = .6; MZ.gel = 0;
+    if (MZ.lives <= 0) { pop('MUNCHER DOWN', '#ff5a5a'); R.streak = 0; MZ.lives = 3; } else pop('CAUGHT!', '#fab219');
+    mzPlace();
+  }
+  function drawMaze(dt, running, now) {
+    const W = CW, H = CH; if (!W) return;
+    const g = ctx, bi = blockAt(R.t), b = R.blocks[bi], tgt = targetAt(R.t);
+    const dm = R.demo ? demoRider(Date.now()) : null;
+    const P = dm ? dm.P : p3();
+    const cad = dm ? dm.C : (R.cadS ?? BT.cad);
+    const strict = !!(b.rpm && b.rpm[0]);
+    const band = strict ? [b.rpm[0], b.rpm[1] && b.rpm[1] > b.rpm[0] ? b.rpm[1] : b.rpm[0] + 5] : [85, 95];
+    const haz = strict ? [band[0] - 4, band[1] + 4] : [72, 108];
+    const onP = tgt ? Math.abs(P - tgt) <= Math.max(6, tgt * .05) : P > 30;
+    const smart = cad >= haz[0] && cad <= haz[1];
+    const px = Math.max(2, Math.round(Math.min(W, H) / 120));
+    const hard = b.from != null && (b.from >= .85 || /work|push|rep|thresh/i.test(b.label));
+    // ---- move ----
+    if (running) {
+      MZ.clock += dt;
+      if (hard && MZ.bossBlock !== bi && b.s >= 45) {
+        MZ.bossBlock = bi; MZ.warden = mzActor(PEN[0], PEN[1], { wait: 1.5 }); pop('WARDEN!', '#ff4dff');
+        if (!MZ.dots.some(row => row.includes(2))) { const [gc, gr] = pick1(GELS); MZ.dots[gr][gc] = 2; MZ.left++; }   // a gel to beat it with
+      }
+      if (MZ.warden && MZ.bossBlock !== bi) { pop('WARDEN ESCAPED', '#c3c6cc'); MZ.warden = null; }
+      MZ.ms = (tgt ? (onP ? 5.2 : P < tgt ? 3.3 : 4.4) : (P > 30 ? 5 : 0)) * (MZ.gel > 0 ? 1.1 : 1);   // tiles a second
+      const chase = Math.floor(MZ.clock / 7) % 4 !== 3;   // mostly chasing; every 4th spell they scatter to the corners
+      mzMove(MZ.me, MZ.ms, dt, () => mzChooseMe(smart));
+      const ds = 3.7 + .15 * Math.min(4, MZ.level - 1);
+      for (const d of MZ.drones) { if (d.wait > 0) { d.wait -= dt; continue; } mzMove(d, d.fr ? 2.6 : ds, dt, a => mzChooseDrone(a, chase)); }
+      const Wd = MZ.warden;
+      if (Wd) { if (Wd.wait > 0) Wd.wait -= dt; else mzMove(Wd, MZ.gel > 0 ? 2.8 : 3.6, dt, a => (MZ.gel > 0 ? pick1(mzOpts(a)) : mzPath(a.c, a.r, (x, y) => x === MZ.me.nc && y === MZ.me.nr)) || pick1(mzOpts(a))); }
+      MZ.gel = Math.max(0, MZ.gel - dt); if (MZ.gel <= 0) for (const d of MZ.drones) d.fr = 0;
+      // ---- collide ----
+      const [mx, my] = mzPos(MZ.me), close = a => { const [x, y] = mzPos(a); return Math.abs(x - mx) + Math.abs(y - my) < .7; };
+      for (const d of MZ.drones) if (d.wait <= 0 && close(d)) {
+        if (d.fr) { MZ.chain++; const pts = Math.min(1600, 200 * 2 ** (MZ.chain - 1)); addScore(pts, `DRONE +${pts}`, '#38d0e0'); Object.assign(d, mzActor(PEN[0], PEN[1], { fr: 0, wait: 3 })); }
+        else { mzCaught(); break; }
+      }
+      if (MZ.warden && MZ.warden.wait <= 0 && close(MZ.warden)) {
+        if (MZ.gel > 0) { addScore(500, 'WARDEN DOWN +500', '#b6e34c'); MZ.warden = null; } else mzCaught();
+      }
+      if (smart) { MZ.regen += dt; if (MZ.regen > 20 && MZ.lives < 3) { MZ.lives++; MZ.regen = 0; pop('LIFE +1', '#b6e34c'); } }
+    }
+    MZ.hit = Math.max(0, MZ.hit - dt);
+    for (const e of SG.boom) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt * 1.4; }
+    SG.boom = SG.boom.filter(e => e.life > 0);
+    // ---- layout: fit the maze under the top panels; turn it on its side when the screen is tall ----
+    const top = HUDB + px * 3, avW = W - 12, avH = Math.max(60, H - px * 14 - top), trans = avH > avW * 1.15;
+    const cols = trans ? MROWS : MCOLS, rows = trans ? MCOLS : MROWS;
+    const ts = Math.min(avW / cols, avH / rows), ox = (W - cols * ts) / 2, oy = top + (avH - rows * ts) / 2;
+    const S = (c, r) => trans ? [ox + (r + .5) * ts, oy + (c + .5) * ts] : [ox + (c + .5) * ts, oy + (r + .5) * ts];
+    const SD = (dc, dr) => trans ? [dr, dc] : [dc, dr];
+    g.fillStyle = '#04050c'; g.fillRect(0, 0, W, H);
+    // walls are drawn once into an off-screen picture (glow is slow on phones), then copied each frame
+    const key = [W, H, ts, ox, oy, trans].join('|');
+    if (!MZ.cache || MZ.cache.key !== key) {
+      const dpr = Math.min(2, devicePixelRatio || 1), oc = document.createElement('canvas'); oc.width = Math.round(W * dpr); oc.height = Math.round(H * dpr);
+      const o = oc.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0);
+      for (let r = 0; r < MROWS; r++) for (let c = 0; c < MCOLS; c++) {
+        const [x, y] = S(c, r);
+        if (MAZE[r][c] === 'H') { o.fillStyle = 'rgba(167,139,250,.08)'; o.fillRect(x - ts / 2, y - ts / 2, ts, ts); }
+        if (!mwall(c, r)) continue;
+        o.fillStyle = '#0b1230'; o.fillRect(x - ts / 2, y - ts / 2, ts + .5, ts + .5);
+      }
+      o.strokeStyle = '#4d7cff'; o.lineWidth = Math.max(1.5, ts * .09); o.shadowColor = '#4d7cff'; o.shadowBlur = ts * .35; o.beginPath();
+      const ins = ts * .14;
+      for (let r = 0; r < MROWS; r++) for (let c = 0; c < MCOLS; c++) {
+        if (!mwall(c, r)) continue; const [x, y] = S(c, r);
+        for (const [dc, dr] of MDIRS) {
+          if (mwall(c + dc, r + dr)) continue; const [sx, sy] = SD(dc, dr);
+          const ex = x + sx * (ts / 2 - ins), ey = y + sy * (ts / 2 - ins);
+          if (sx) { o.moveTo(ex, y - ts / 2); o.lineTo(ex, y + ts / 2); } else { o.moveTo(x - ts / 2, ey); o.lineTo(x + ts / 2, ey); }
+        }
+      }
+      o.stroke(); o.shadowBlur = 0;
+      o.strokeStyle = '#ff7ab8'; o.lineWidth = Math.max(1.5, ts * .08); o.beginPath();   // the pen's gate
+      for (const c of [9, 10, 11]) { const [x1, y1] = S(c, 4.5); const [sx, sy] = SD(0, 1); if (sy) { o.moveTo(x1 - ts / 2, y1); o.lineTo(x1 + ts / 2, y1); } else { o.moveTo(x1, y1 - ts / 2); o.lineTo(x1, y1 + ts / 2); } }
+      o.stroke();
+      MZ.cache = { key, oc };
+    }
+    g.drawImage(MZ.cache.oc, 0, 0, W, H);
+    // ---- dots and gels ----
+    const blink = (now / 220 | 0) % 2;
+    for (let r = 0; r < MROWS; r++) for (let c = 0; c < MCOLS; c++) {
+      const v = MZ.dots[r][c]; if (!v) continue; const [x, y] = S(c, r);
+      if (v === 1) { g.fillStyle = '#ffe2b0'; g.fillRect(x - ts * .08, y - ts * .08, ts * .16, ts * .16); }
+      else {   // energy gel sachet
+        const w = ts * .4, h = ts * .56; g.fillStyle = blink ? '#b6e34c' : '#8fbf2a'; if (blink) { g.shadowColor = '#b6e34c'; g.shadowBlur = ts * .5; }
+        g.fillRect(x - w / 2, y - h / 2, w, h); g.shadowBlur = 0;
+        g.fillStyle = '#ffffff'; g.fillRect(x - w / 2, y - h / 2, w, h * .2); g.fillStyle = '#04050c'; g.fillRect(x + w * .15, y - h / 2, w * .35, h * .08);   // tear-off top
+      }
+    }
+    // ---- drones and the Warden: hexagon bots with one eye ----
+    const [mx, my] = S(...mzPos(MZ.me));
+    const bot = (a, rad, col, angry) => {
+      const [x, y] = S(...mzPos(a)), bob = Math.sin(now / 160 + (a.i || 0)) * ts * .04;
+      g.fillStyle = col; g.beginPath(); for (let k = 0; k < 6; k++) { const t = k * Math.PI / 3 + Math.PI / 6; g.lineTo(x + Math.cos(t) * rad, y + bob + Math.sin(t) * rad); } g.closePath(); g.fill();
+      g.strokeStyle = col; g.lineWidth = Math.max(1, ts * .05); g.beginPath(); g.moveTo(x - rad * .35, y + bob - rad); g.lineTo(x - rad * .5, y + bob - rad * 1.35); g.moveTo(x + rad * .35, y + bob - rad); g.lineTo(x + rad * .5, y + bob - rad * 1.35); g.stroke();   // antennae
+      if (a.fr) { g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(1, ts * .05); g.beginPath(); for (let k = 0; k <= 4; k++) g.lineTo(x - rad * .5 + k * rad * .25, y + bob + rad * .3 + (k % 2 ? -1 : 1) * rad * .12); g.stroke(); }   // scared zigzag
+      const ang = Math.atan2(my - y, mx - x), er = rad * .36;
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x, y + bob - rad * .12, er, 0, 7); g.fill();
+      g.fillStyle = '#0b0d10'; g.beginPath(); g.arc(x + Math.cos(ang) * er * .45, y + bob - rad * .12 + Math.sin(ang) * er * .45, er * .5, 0, 7); g.fill();
+      if (angry) { g.strokeStyle = '#0b0d10'; g.lineWidth = Math.max(1.5, ts * .08); g.beginPath(); g.moveTo(x - er * 1.3, y + bob - rad * .62); g.lineTo(x + er * 1.3, y + bob - rad * .42); g.stroke(); }
+    };
+    for (const d of MZ.drones) bot(d, ts * .4, d.fr ? (MZ.gel < 2 && blink ? '#ffffff' : '#2b47ff') : d.col);
+    if (MZ.warden) bot(MZ.warden, ts * .62, MZ.gel > 0 ? (blink ? '#ffffff' : '#2b47ff') : '#ff4dff', MZ.gel <= 0);
+    // ---- the muncher: green, round, with an eye, chomping the way it's heading ----
+    const [sdc, sdr] = SD(MZ.me.dc, MZ.me.dr), ang = sdc || sdr ? Math.atan2(sdr, sdc) : 0, rad = ts * .44;
+    const m = running && MZ.ms > 0 ? .06 + .32 * Math.abs(Math.sin(MZ.clock * 13)) : .25;
+    if (onP && running) { g.strokeStyle = 'rgba(182,227,76,.45)'; g.lineWidth = Math.max(1, ts * .05); for (const k of [-.35, 0, .35]) { const bx = mx - Math.cos(ang) * rad * 1.2 - Math.sin(ang) * k * rad, by = my - Math.sin(ang) * rad * 1.2 + Math.cos(ang) * k * rad; g.beginPath(); g.moveTo(bx, by); g.lineTo(bx - Math.cos(ang) * rad * .7, by - Math.sin(ang) * rad * .7); g.stroke(); } }   // speed lines
+    g.fillStyle = MZ.gel > 0 ? '#e4ff8a' : '#b6e34c'; g.shadowColor = '#b6e34c'; g.shadowBlur = ts * (MZ.gel > 0 ? .8 : .3);
+    g.beginPath(); g.moveTo(mx, my); g.arc(mx, my, rad, ang + m, ang - m + Math.PI * 2); g.closePath(); g.fill(); g.shadowBlur = 0;
+    let pxv = -Math.sin(ang), pyv = Math.cos(ang); if (pyv > 0 || (pyv === 0 && pxv > 0)) { pxv = -pxv; pyv = -pyv; }   // the eye sits on the upper side
+    g.fillStyle = '#0b0d10'; g.beginPath(); g.arc(mx + Math.cos(ang) * rad * .12 + pxv * rad * .5, my + Math.sin(ang) * rad * .12 + pyv * rad * .5, rad * .13, 0, 7); g.fill();
+    for (const e of SG.boom) { g.globalAlpha = Math.max(0, e.life); g.fillStyle = e.c; g.fillRect(e.x, e.y, px, px); }
+    g.globalAlpha = 1;
+    if (MZ.hit > 0) { g.fillStyle = `rgba(255,60,30,${MZ.hit * .5})`; g.fillRect(0, 0, W, H); }
+    if (MZ.gel > 0) { g.strokeStyle = 'rgba(182,227,76,.45)'; g.lineWidth = px * 3; g.strokeRect(0, 0, W, H); }
+    // ---- labels + HUD ----
+    g.font = `${Math.max(7, px * 3)}px "Press Start 2P", monospace`;
+    if (MZ.warden) { g.fillStyle = MZ.gel > 0 ? '#b6e34c' : '#ff4dff'; g.textAlign = 'center'; g.fillText(MZ.gel > 0 ? 'EAT THE WARDEN!' : 'WARDEN: GET A GEL', W / 2, barY(H, px)); }
+    g.textAlign = 'center'; g.fillStyle = smart ? (strict ? '#b6e34c' : '#38d0e0') : '#fab219';
+    g.fillText(smart ? (strict ? `${band[0]}-${band[1]} RPM · AUTOPILOT` : 'FREE CADENCE · AUTOPILOT') : `WANDERING: SPIN ${cad < haz[0] ? 'UP' : 'DOWN'} TO ${band[0]}-${band[1]}`, W / 2, H - 8 - px * 6);
+    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.fillText('LIVES', 6, H - 8);
+    for (let i = 0; i < 3; i++) { g.fillStyle = i < MZ.lives ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 6 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
+    g.textAlign = 'right'; g.fillStyle = MZ.gel > 0 ? '#b6e34c' : '#c3c6cc'; g.fillText(MZ.gel > 0 ? `GEL ${Math.ceil(MZ.gel)}` : `MAZE ${MZ.level}`, W - 6, H - 8);
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
     for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12 + (p.row || 0) * px * 6); }
     g.globalAlpha = 1; g.textAlign = 'left';
@@ -1822,13 +2140,13 @@
   $('saveKey').addEventListener('click', checkKey);
   $('start').addEventListener('click', () => { goFull(); startRide(); });
   $('demoBtn').addEventListener('click', () => { goFull(); startRide(DEMO, true); });
-  const GAME_NAME = { space: 'Space', moto: 'Moto', crypt: 'Crypt' };
+  const GAME_NAME = { space: 'Space', moto: 'Moto', crypt: 'Crypt', maze: 'Gel run' };
   function renderGamePick() { for (const b of document.querySelectorAll('#gamePick button')) b.setAttribute('aria-pressed', b.dataset.game === GAME ? 'true' : 'false'); $('bGame').textContent = `${GAME_NAME[GAME] || 'Game'} ↻`; }
   // Mid-ride game switch: the ride (clock, block, ERG, score, samples) carries on; only the game changes.
   // The new game starts fresh (full shields / grip / armour), so you don't land mid-hit.
   $('bGame').addEventListener('click', () => {
-    const order = ['space', 'moto', 'crypt']; GAME = order[(order.indexOf(GAME) + 1) % order.length]; store.set('game', GAME);
-    if (GAME === 'space') resetSpace(); else if (GAME === 'moto') resetMoto(); else resetCrypt();
+    const order = ['space', 'moto', 'crypt', 'maze']; GAME = order[(order.indexOf(GAME) + 1) % order.length]; store.set('game', GAME);
+    if (GAME === 'space') resetSpace(); else if (GAME === 'moto') resetMoto(); else if (GAME === 'maze') resetMaze(); else resetCrypt();
     pops = []; AU.step = 0; AU.next = 0; renderGamePick(); if (R) pop(GAME_NAME[GAME].toUpperCase(), '#38d0e0');
   });
   for (const b of document.querySelectorAll('#gamePick button')) b.addEventListener('click', () => { GAME = b.dataset.game; store.set('game', GAME); renderGamePick(); });
