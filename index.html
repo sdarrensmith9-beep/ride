@@ -63,7 +63,7 @@
   .wo button .d { font-size: 12.5px; color: var(--muted); grid-column: 1; }
   .wo button .t { grid-row: 1 / span 2; grid-column: 2; font: 700 22px var(--num); color: var(--ink-2); }
   .wo button.sel { border-color: var(--accent); background: var(--accent-wash); }
-  #gamePick { grid-template-columns: 1fr 1fr 1fr; }
+  #gamePick, #connRow { grid-template-columns: 1fr 1fr 1fr; }
   #gamePick button { text-align: left; font-size: 14px; }
   #gamePick button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
   .wo .mini { grid-column: 1 / -1; height: 26px; width: 100%; display: block; }
@@ -126,7 +126,12 @@
   .blk { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: center; }
   .blk .name { font: 700 clamp(11px, calc(var(--u) * 3.2), 18px)/1.15 var(--num); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .blk .next { font-size: clamp(9px, calc(var(--u) * 2.6), 14px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 clamp(20px, calc(var(--u) * 6.5), 40px)/1 var(--num); font-variant-numeric: tabular-nums; }
+  .blk .left { grid-row: 1 / span 2; grid-column: 2; font: 700 clamp(20px, calc(var(--u) * 6.5), 40px)/1 var(--num); font-variant-numeric: tabular-nums; text-align: right; }
+  .blk .left small { display: block; font: 600 clamp(9px, calc(var(--u) * 2.4), 13px)/1.1 var(--num); letter-spacing: .08em; text-transform: uppercase; opacity: .7; }
+  /* Power as a share of FTP, under the power gauge: "63% FTP 240 ▸ 60%" */
+  .n .pf { font: 600 clamp(11px, calc(var(--u) * 3.2), 18px)/1.2 var(--num); color: var(--ink-2); margin-top: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .n .pf small { font-size: .8em; color: var(--muted); }
+  .n .pf:empty { display: none; }
   /* Countdown to the next block: amber at 30 s left, orange at 20, pulsing red at 10, with a flash at each step. */
   .plan { transition: background-color .3s, box-shadow .3s; }
   .plan .left { transition: color .3s; }
@@ -146,10 +151,11 @@
   .prof canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .elapsed { font: 600 clamp(9px, calc(var(--u) * 2.6), 14px) var(--num); color: var(--muted); letter-spacing: .03em; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 6px; }
   /* Controls: hidden while you ride; tap the screen to show them (always shown before the start and when paused) */
-  .ctl { position: absolute; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1.2fr .7fr .7fr 1fr 1fr 1fr; gap: 6px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75) 35%);
+  .ctl { position: absolute; left: 0; right: 0; bottom: 0; display: none; grid-template-columns: 1.2fr .7fr .7fr 1fr 1fr 1fr 1fr; gap: 6px; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.75) 35%);
     padding: 14px max(10px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px)); }
   #ride.ctlon .ctl { display: grid; }
   .ctl button { min-height: 48px; font-size: 13px; padding: 6px 4px; }
+  @media (max-width: 480px) { .ctl { gap: 4px; } .ctl button { font-size: 11.5px; padding: 6px 2px; } }   /* 7 buttons on a narrow phone */
   .ctl .end.arm { background: var(--critical); border-color: var(--critical); }
   /* Landscape (the script adds .land when the screen is wider than tall, or when the ride is turned sideways):
      numbers across the top left, score in the middle, plan top right. */
@@ -192,10 +198,12 @@
     <div id="noBt" class="card bad" hidden>No Bluetooth in this browser. Open this page in <b>Bluefy</b>.</div>
 
     <h2>1 · Connect</h2>
-    <div class="row2">
+    <div class="row2" id="connRow">
       <button id="cTrainer" class="go"><span class="dev"><span class="dot"></span><span>Connect KICKR</span></span></button>
       <button id="cHr"><span class="dev"><span class="dot"></span><span>Connect HR strap</span></span></button>
+      <button id="cCad"><span class="dev"><span class="dot"></span><span>Connect cadence</span></span></button>
     </div>
+    <p class="muted">Cadence: if the KICKR doesn't send it, connect your cadence sensor too (spin the cranks so it wakes up).</p>
     <div class="live"><span>Power <b id="hP">–</b> W</span><span>Cadence <b id="hC">–</b></span><span>HR <b id="hH">–</b></span><span id="hMode" class="muted"></span></div>
     <div class="status" id="hStatus"></div>
 
@@ -263,7 +271,7 @@
     <div class="hud">
       <div class="htop" id="htop">
         <div class="panel nums">
-          <div class="n p" id="tP"><div class="row"><span class="v" id="rP">–<small>W</small></span><span class="tg">▸ <span id="rT">–</span></span></div><div class="g"><i class="band" id="gPb"></i><i class="mk" id="gPm"></i></div><div class="st" id="sP"></div></div>
+          <div class="n p" id="tP"><div class="row"><span class="v" id="rP">–<small>W</small></span><span class="tg">▸ <span id="rT">–</span></span></div><div class="g"><i class="band" id="gPb"></i><i class="mk" id="gPm"></i></div><div class="pf" id="rF"></div><div class="st" id="sP"></div></div>
           <div class="n c" id="tC"><div class="row"><span class="v" id="rC">–</span><span class="u">rpm</span><span class="tg" id="lC"></span></div><div class="g"><i class="band" id="gCb"></i><i class="mk" id="gCm"></i></div><div class="st" id="sC"></div></div>
           <div class="n h"><div class="row"><span class="ic">♥</span><span class="v" id="rH">–</span><span class="u">bpm</span></div></div>
         </div>
@@ -291,6 +299,7 @@
     <button id="bUp">+5%</button>
     <button id="bSkip">Skip block</button>
     <button id="bSnd">Sound</button>
+    <button id="bGame">Game ↻</button>
     <button class="end" id="bEnd">End ride</button>
   </div>
 </section>
@@ -317,7 +326,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 7 Dec v20 (omega cannon)';
+  const VERSION = 'Ride app 15 Dec v21 (game switch, cadence sensor, to go, % FTP)';
 
   // ---------- small helpers ----------
   const store = {
@@ -343,9 +352,9 @@
   const API = 'https://intervals.icu/api/v1/';
 
   // ================= BLUETOOTH =================
-  const CPS = 0x1818, CP_MEAS = 0x2a63, FTMS = 0x1826, BIKE_DATA = 0x2ad2, FTMS_CP = 0x2ad9, HRS = 0x180d, HR_MEAS = 0x2a37;
+  const CSC = 0x1816, CSC_MEAS = 0x2a5b, CPS = 0x1818, CP_MEAS = 0x2a63, FTMS = 0x1826, BIKE_DATA = 0x2ad2, FTMS_CP = 0x2ad9, HRS = 0x180d, HR_MEAS = 0x2a37;
   const WAHOO_CTRL = 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-  const BT = { dev: null, mode: null, ctrl: null, hrDev: null, power: 0, cad: 0, hr: 0, lastData: 0, lastHr: 0, pw: [], target: null, sent: null, sentAt: 0, lastCrank: null, cadAt: 0 };
+  const BT = { dev: null, mode: null, ctrl: null, hrDev: null, power: 0, cad: 0, hr: 0, lastData: 0, lastHr: 0, pw: [], target: null, sent: null, sentAt: 0, lastCrank: null, cadAt: 0, cadDev: null, cscCrank: null, sensorAt: 0 };
   let wq = Promise.resolve();
   function gattWrite(ch, bytes) {
     wq = wq.then(() => { const b = new Uint8Array(bytes); return ch.writeValueWithResponse ? ch.writeValueWithResponse(b) : ch.writeValue(b); })
@@ -355,8 +364,22 @@
   function onPower(w, cad) {
     const now = performance.now(); BT.lastData = now; BT.power = Math.max(0, w);
     BT.pw.push([now, BT.power]); while (BT.pw.length && now - BT.pw[0][0] > 3000) BT.pw.shift();
-    if (cad != null) { BT.cad = cad; BT.cadAt = now; }
+    // A cadence sensor, when it's talking, wins over anything the trainer sends.
+    if (cad != null && now - BT.sensorAt > 4000) { BT.cad = cad; BT.cadAt = now; }
     if (now - BT.cadAt > 3500) BT.cad = 0;
+  }
+  // Cadence sensor (Cycling Speed and Cadence, 0x1816 / 0x2A5B): crank revolutions + time of the last one (1/1024 s).
+  function parseCsc(dv) {
+    let i = 0; const f = dv.getUint8(i); i += 1;
+    if (f & 1) i += 6;   // wheel data first, if any
+    if (!(f & 2) || dv.byteLength < i + 4) return;
+    const revs = dv.getUint16(i, true), t = dv.getUint16(i + 2, true), now = performance.now(), L = BT.cscCrank;
+    if (L) {
+      const dr = (revs - L.revs + 65536) % 65536, dt = ((t - L.t + 65536) % 65536) / 1024;
+      if (dr > 0 && dt > 0 && dr < 10) { BT.cad = Math.min(200, 60 * dr / dt); BT.cadAt = now; BT.sensorAt = now; }
+      else if (dr === 0 && now - L.at > 2500) { BT.cad = 0; BT.cadAt = now; BT.sensorAt = now; }   // cranks stopped
+    }
+    if (!L || revs !== L.revs) BT.cscCrank = { revs, t, at: now };
   }
   const p3 = () => BT.pw.length && performance.now() - BT.lastData < 4000 ? Math.round(BT.pw.reduce((s, p) => s + p[1], 0) / BT.pw.length) : 0;
   function parseCp(dv) {
@@ -430,6 +453,30 @@
       await sleep(2500);
       try { await setupTrainer(); log('Trainer back.'); return; } catch (e) { log(`Reconnect ${i + 1}: ${e.message}`); }
     }
+  }
+  async function connectCad() {
+    if (!navigator.bluetooth) return;
+    try {
+      log('Cadence search…'); setStatus('Searching for the cadence sensor… (spin the cranks)');
+      const dev = await pick({ filters: [{ services: [CSC] }] });
+      BT.cadDev = dev; dev.addEventListener('gattserverdisconnected', onCadDrop);
+      await setupCad(); setStatus('Cadence sensor ready.', 'ok');
+    } catch (e) {
+      log(`Cadence: ${e.name}: ${e.message}`);
+      if (/cancel/i.test(e.message)) setStatus(''); else setStatus('Cadence sensor not found. Spin the cranks to wake it, then try again.', 'bad');
+    }
+  }
+  async function setupCad() {
+    const g = await timeout(BT.cadDev.gatt.connect(), 15000, 'Cadence connect');
+    const ch = await (await g.getPrimaryService(CSC)).getCharacteristic(CSC_MEAS);
+    ch.addEventListener('characteristicvaluechanged', ev => parseCsc(ev.target.value));
+    await ch.startNotifications(); BT.cscCrank = null;
+    const b = $('cCad'); b.classList.add('on'); b.querySelector('.dev span:last-child').textContent = BT.cadDev.name || 'Cadence';
+    log('Cadence sensor connected.');
+  }
+  async function onCadDrop() {
+    log('Cadence sensor disconnected.'); $('cCad').classList.remove('on');
+    for (let i = 0; i < 40 && BT.cadDev && !BT.cadDev.gatt.connected; i++) { await sleep(3000); try { await setupCad(); return; } catch {} }
   }
   async function connectHr() {
     if (!navigator.bluetooth) return;
@@ -648,7 +695,8 @@
     $('rH').textContent = H || '–'; $('rC').textContent = C || '–';
     $('bName').textContent = b.label + (b.rpm && b.rpm[0] ? ` · ${b.rpm[0]}${b.rpm[1] && b.rpm[1] !== b.rpm[0] ? '–' + b.rpm[1] : ''} rpm` : '');
     const left = R.w.open ? R.t : b.t0 + b.s - R.t;
-    $('bLeft').textContent = fmt(left);
+    $('bLeft').innerHTML = R.w.open ? fmt(left) : `${fmt(left)}<small>to go</small>`;
+    $('rF').innerHTML = `${P ? Math.round(P / FTP * 100) : '–'}% <small>FTP ${FTP}</small>${tgt ? ` ▸ ${Math.round(tgt / FTP * 100)}%` : ''}`;
     // Countdown colours at 30 / 20 / 10 s left (a step is skipped if the block is too short for it to mean anything).
     let cd = 0;
     if (!R.w.open) for (const [lvl, sec] of [[3, 10], [2, 20], [1, 30]]) if (left <= sec && b.s >= sec + 5) { cd = lvl; break; }
@@ -1757,12 +1805,21 @@
   if (!navigator.bluetooth) { $('noBt').hidden = false; $('cTrainer').disabled = true; $('cHr').disabled = true; }
   $('cTrainer').addEventListener('click', connectTrainer);
   $('cHr').addEventListener('click', connectHr);
+  $('cCad').addEventListener('click', connectCad);
   $('toSetup').addEventListener('click', () => { $('key').value = KEY; $('ftp').value = FTP; show('setup'); });
   $('backHome').addEventListener('click', () => show('home'));
   $('saveKey').addEventListener('click', checkKey);
   $('start').addEventListener('click', () => startRide());
   $('demoBtn').addEventListener('click', () => startRide(DEMO, true));
-  function renderGamePick() { for (const b of document.querySelectorAll('#gamePick button')) b.setAttribute('aria-pressed', b.dataset.game === GAME ? 'true' : 'false'); }
+  const GAME_NAME = { space: 'Space', moto: 'Moto', crypt: 'Crypt' };
+  function renderGamePick() { for (const b of document.querySelectorAll('#gamePick button')) b.setAttribute('aria-pressed', b.dataset.game === GAME ? 'true' : 'false'); $('bGame').textContent = `${GAME_NAME[GAME] || 'Game'} ↻`; }
+  // Mid-ride game switch: the ride (clock, block, ERG, score, samples) carries on; only the game changes.
+  // The new game starts fresh (full shields / grip / armour), so you don't land mid-hit.
+  $('bGame').addEventListener('click', () => {
+    const order = ['space', 'moto', 'crypt']; GAME = order[(order.indexOf(GAME) + 1) % order.length]; store.set('game', GAME);
+    if (GAME === 'space') resetSpace(); else if (GAME === 'moto') resetMoto(); else resetCrypt();
+    pops = []; AU.step = 0; AU.next = 0; renderGamePick(); if (R) pop(GAME_NAME[GAME].toUpperCase(), '#38d0e0');
+  });
   for (const b of document.querySelectorAll('#gamePick button')) b.addEventListener('click', () => { GAME = b.dataset.game; store.set('game', GAME); renderGamePick(); });
   renderGamePick();
   function renderOrient() { for (const b of document.querySelectorAll('#orientPick button')) b.setAttribute('aria-pressed', b.dataset.o === ORIENT ? 'true' : 'false'); }
