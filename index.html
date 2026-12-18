@@ -171,8 +171,8 @@
      a quarter turn so it reads with the phone on its side. .flip turns it the other way. */
   #ride.rot { position: fixed; top: 0; left: 0; width: var(--vh); height: var(--vw); transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
   #ride.rot.flip { transform: rotate(-90deg) translateX(-100%); }
-  #ride.rot .htop { padding-top: 6px; }
-  #ride.rot .ctl { padding-bottom: 8px; }
+  #ride.rot .htop { padding: 6px max(6px, var(--sr, 0px)) 0 max(6px, var(--sl, 0px)); }
+  #ride.rot .ctl { padding: 14px max(10px, var(--sr, 0px)) 8px max(10px, var(--sl, 0px)); }
   #ride.rot.ctlon .banner { bottom: 74px; }
   #ride.rot .banner { bottom: 12px; }
   #orientPick, #soundPick { grid-template-columns: 1fr 1fr 1fr; }
@@ -329,7 +329,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 18 Dec v24 (Gel run fills wide screens; screen-size log fixed)';
+  const VERSION = 'Ride app 18 Dec v25 (Sideways mode keeps panels clear of the notch)';
 
   // ---------- small helpers ----------
   const store = {
@@ -742,7 +742,7 @@
   // Controls overlay: shown before the start, while paused, and for 6 s after a tap on the screen.
   function setCtl() { if (R) $('ride').classList.toggle('ctlon', !R.startedAt || R.paused || R.autoPaused || Date.now() < R.ctlUntil); }
   // Where the top panels end (canvas px), so the games keep their lanes and boss bars below them.
-  let HUDB = 0;
+  let HUDB = 0, SL = 0, SR = 0;   // SL/SR: notch / home-bar room on the ride screen's left and right (set by layoutRide)
   function measureHud() { const t = $('htop'); HUDB = t.offsetTop + t.offsetHeight; }
   // One indicator: tile outline (in / low / high), the target band on the gauge, the white tick for you, an instruction.
   function zone(k, val, lo, hi, min, max, words, idle) {
@@ -1003,18 +1003,26 @@
   let ORIENT = store.get('orient', 'auto');
   // Screen vs page vs ride-screen size and the safe-area insets in px (read off a probe element, since CSS
   // variables holding env() don't resolve), so the log shows how much of the screen the browser gives the page.
-  function screenInfo() {
+  function safeInsets() {
     let p = $('saProbe');
     if (!p) { p = document.createElement('div'); p.id = 'saProbe'; p.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; document.body.appendChild(p); }
-    const cs = getComputedStyle(p), v = k => Math.round(parseFloat(cs[k]) || 0), rd = $('ride');
-    return `Screen ${screen.width}x${screen.height}, page ${innerWidth}x${innerHeight}, ride ${rd.clientWidth}x${rd.clientHeight}, game ${$('cv').clientWidth}x${$('cv').clientHeight}, safe L${v('paddingLeft')} R${v('paddingRight')} T${v('paddingTop')} B${v('paddingBottom')}, orientation ${(screen.orientation && screen.orientation.type) || orientation}`;
+    const cs = getComputedStyle(p), v = k => Math.round(parseFloat(cs[k]) || 0);
+    return { t: v('paddingTop'), r: v('paddingRight'), b: v('paddingBottom'), l: v('paddingLeft') };
+  }
+  function screenInfo() {
+    const s = safeInsets(), rd = $('ride');
+    return `Screen ${screen.width}x${screen.height}, page ${innerWidth}x${innerHeight}, ride ${rd.clientWidth}x${rd.clientHeight}, game ${$('cv').clientWidth}x${$('cv').clientHeight}, safe L${s.l} R${s.r} T${s.t} B${s.b}, ride-side L${SL} R${SR}, orientation ${(screen.orientation && screen.orientation.type) || orientation}`;
   }
   let lastDims = '';
   function layoutRide() {
     const el = $('ride'), w = innerWidth, h = innerHeight, rot = ORIENT !== 'auto' && h > w;
-    if (!el.hidden && `${w}x${h}` !== lastDims) { lastDims = `${w}x${h}`; setTimeout(() => log(screenInfo()), 400); }
+    // Turned sideways (Sideways ↻), the ride screen's left edge is the phone's top (notch / Dynamic Island) and its
+    // right edge the home-bar end; Sideways ↺ is the other way round. SL/SR keep panels and edge labels clear of them.
+    // When the phone turns itself, the browser already keeps the page clear, so they are 0.
+    const s = safeInsets(); SL = rot ? (ORIENT === 'flip' ? s.b : s.t) : 0; SR = rot ? (ORIENT === 'flip' ? s.t : s.b) : 0;
+    if (!el.hidden && `${w}x${h}|${SL}|${SR}` !== lastDims) { lastDims = `${w}x${h}|${SL}|${SR}`; setTimeout(() => log(screenInfo()), 400); }
     const root = document.documentElement.style; root.setProperty('--vw', w + 'px'); root.setProperty('--vh', h + 'px'); root.setProperty('--rh', (rot ? w : h) + 'px');
-    root.setProperty('--rm', Math.min(w, h) + 'px');
+    root.setProperty('--rm', Math.min(w, h) + 'px'); root.setProperty('--sl', SL + 'px'); root.setProperty('--sr', SR + 'px');
     el.classList.toggle('rot', rot); el.classList.toggle('flip', rot && ORIENT === 'flip');
     el.classList.toggle('land', rot || w / h >= 4 / 3);
     if (!el.hidden) sizeCanvases();
@@ -1220,14 +1228,14 @@
     g.font = `${Math.max(7, px * 3)}px "Press Start 2P", monospace`;
     const lp = proj(BZ * 1.9, (lane[0] + lane[1]) / 2);
     g.fillStyle = strict ? '#b6e34c' : '#38d0e0'; g.fillText(strict ? `${band[0]}-${band[1]} RPM` : 'FREE CADENCE', lp.x, lp.y - lp.k * 1.25);
-    g.fillStyle = 'rgba(255,255,255,.45)'; g.textAlign = 'left'; g.fillText('◄ SLOW', 6, H - 8 - px * 12); g.textAlign = 'right'; g.fillText('FAST ►', W - 6, H - 8 - px * 12); g.textAlign = 'left';
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.textAlign = 'left'; g.fillText('◄ SLOW', SL + 6, H - 8 - px * 12); g.textAlign = 'right'; g.fillText('FAST ►', W - 6 - SR, H - 8 - px * 12); g.textAlign = 'left';
     if (MG.boss) {
       const B = MG.boss, bw = W * .4, bx = (W - bw) / 2, by = barY(H, px);
       g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by, bw, px * 2); g.fillStyle = '#ff4d6d'; g.fillRect(bx, by, bw * B.gap / B.max, px * 2);
       g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('GAP TO BOSS', W / 2, by - 4); g.textAlign = 'left';
     }
-    g.fillStyle = '#ffffff'; g.fillText('GRIP', 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < MG.grip ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 5 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
-    if (MG.nitro > 0) { g.fillStyle = '#ff4dff'; g.fillText(`NITRO ${Math.ceil(MG.nitro)}`, 6, H - 8 - px * 6); }
+    g.fillStyle = '#ffffff'; g.fillText('GRIP', SL + 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < MG.grip ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(SL + 6 + px * 3 * 5 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
+    if (MG.nitro > 0) { g.fillStyle = '#ff4dff'; g.fillText(`NITRO ${Math.ceil(MG.nitro)}`, SL + 6, H - 8 - px * 6); }
     // pop-ups
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
     for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12 + (p.row || 0) * px * 6); }
@@ -1653,15 +1661,15 @@
     g.font = `${Math.max(7, px * 3)}px "Press Start 2P", monospace`; g.textAlign = 'center';
     const lp = proj(2.4, (lane[0] + lane[1]) / 2);
     g.fillStyle = strict ? '#b6e34c' : '#38d0e0'; g.fillText(strict ? `${band[0]}-${band[1]} RPM` : 'FREE CADENCE', lp.x, lp.y - 4);
-    g.fillStyle = 'rgba(255,255,255,.45)'; g.textAlign = 'left'; g.fillText('◄ SLOW', 6, H - 8 - px * 12); g.textAlign = 'right'; g.fillText('FAST ►', W - 6, H - 8 - px * 12); g.textAlign = 'left';
+    g.fillStyle = 'rgba(255,255,255,.45)'; g.textAlign = 'left'; g.fillText('◄ SLOW', SL + 6, H - 8 - px * 12); g.textAlign = 'right'; g.fillText('FAST ►', W - 6 - SR, H - 8 - px * 12); g.textAlign = 'left';
     if (CG.boss) {
       const B = CG.boss, bw = W * .4, bx = (W - bw) / 2, by = barY(H, px);
       g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by, bw, px * 2); g.fillStyle = '#ff7a45'; g.fillRect(bx, by, bw * B.hp / B.max, px * 2);
       g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('FURNACE GOLEM', W / 2, by - 4); g.textAlign = 'left';
     }
-    g.fillStyle = '#ffffff'; g.fillText('ARMOUR', 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < CG.armour ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
-    if (CG.rage > 0) { g.fillStyle = '#ff4d6d'; g.fillText(`RAGE ${Math.ceil(CG.rage)}`, 6, H - 8 - px * 6); }
-    g.fillStyle = Wd.col; g.textAlign = 'right'; g.fillText(Wd.name, W - 6, H - 8); g.textAlign = 'left';   // current weapon
+    g.fillStyle = '#ffffff'; g.fillText('ARMOUR', SL + 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < CG.armour ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(SL + 6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
+    if (CG.rage > 0) { g.fillStyle = '#ff4d6d'; g.fillText(`RAGE ${Math.ceil(CG.rage)}`, SL + 6, H - 8 - px * 6); }
+    g.fillStyle = Wd.col; g.textAlign = 'right'; g.fillText(Wd.name, W - 6 - SR, H - 8); g.textAlign = 'left';   // current weapon
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
     for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12 + (p.row || 0) * px * 6); }
     g.globalAlpha = 1; g.textAlign = 'left';
@@ -1818,11 +1826,11 @@
     for (const e of SG.boom) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt * 1.4; }
     SG.boom = SG.boom.filter(e => e.life > 0);
     // ---- layout: fit the maze under the top panels; turn it on its side when the screen is tall ----
-    const top = HUDB + px * 3, avW = W - 12, avH = Math.max(60, H - px * 14 - top), trans = avH > avW * 1.15;
+    const top = HUDB + px * 3, avW = W - 12 - SL - SR, avH = Math.max(60, H - px * 14 - top), trans = avH > avW * 1.15;
     const cols = trans ? MROWS : MCOLS, rows = trans ? MCOLS : MROWS;
     // Tiles stretch (up to 2.3× wide, 1.7× tall) so the maze fills a phone screen edge to edge; sprites use ts.
     const ts = Math.min(avW / cols, avH / rows), tw = Math.min(avW / cols, ts * 2.3), th = Math.min(avH / rows, ts * 1.7);
-    const ox = (W - cols * tw) / 2, oy = top + (avH - rows * th) / 2;
+    const ox = SL + (W - SL - SR - cols * tw) / 2, oy = top + (avH - rows * th) / 2;
     const S = (c, r) => trans ? [ox + (r + .5) * tw, oy + (c + .5) * th] : [ox + (c + .5) * tw, oy + (r + .5) * th];
     const SD = (dc, dr) => trans ? [dr, dc] : [dc, dr];
     g.fillStyle = '#04050c'; g.fillRect(0, 0, W, H);
@@ -1896,9 +1904,9 @@
     if (MZ.warden) { g.fillStyle = MZ.gel > 0 ? '#b6e34c' : '#ff4dff'; g.textAlign = 'center'; g.fillText(MZ.gel > 0 ? 'EAT THE WARDEN!' : 'WARDEN: GET A GEL', W / 2, barY(H, px)); }
     g.textAlign = 'center'; g.fillStyle = smart ? (strict ? '#b6e34c' : '#38d0e0') : '#fab219';
     g.fillText(smart ? (strict ? `${band[0]}-${band[1]} RPM · AUTOPILOT` : 'FREE CADENCE · AUTOPILOT') : `WANDERING: SPIN ${cad < haz[0] ? 'UP' : 'DOWN'} TO ${band[0]}-${band[1]}`, W / 2, H - 8 - px * 6);
-    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.fillText('LIVES', 6, H - 8);
-    for (let i = 0; i < 3; i++) { g.fillStyle = i < MZ.lives ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 6 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
-    g.textAlign = 'right'; g.fillStyle = MZ.gel > 0 ? '#b6e34c' : '#c3c6cc'; g.fillText(MZ.gel > 0 ? `GEL ${Math.ceil(MZ.gel)}` : `MAZE ${MZ.level}`, W - 6, H - 8);
+    g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.fillText('LIVES', SL + 6, H - 8);
+    for (let i = 0; i < 3; i++) { g.fillStyle = i < MZ.lives ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(SL + 6 + px * 3 * 6 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
+    g.textAlign = 'right'; g.fillStyle = MZ.gel > 0 ? '#b6e34c' : '#c3c6cc'; g.fillText(MZ.gel > 0 ? `GEL ${Math.ceil(MZ.gel)}` : `MAZE ${MZ.level}`, W - 6 - SR, H - 8);
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
     for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12 + (p.row || 0) * px * 6); }
     g.globalAlpha = 1; g.textAlign = 'left';
@@ -2022,7 +2030,7 @@
     for (const s of SG.stars) { const x = ((s[0] * W - T * vs * .12 * s[2]) % W + W) % W; g.fillStyle = s[2] === 3 ? '#ffffff' : s[2] === 2 ? '#8fa3c4' : '#4a5670'; g.fillRect(Math.round(x), Math.round(s[1] * H), s[2] > 1 ? 2 : 1, s[2] > 1 ? 2 : 1); }
     // rpm scale + lane
     g.font = `${Math.max(7, px * 3)}px "Press Start 2P", monospace`; g.textAlign = 'left';
-    for (const r of [70, 80, 90, 100, 110]) { const y = yFor(r); g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, y, W, 1); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillText(r, 6, y - 3); }
+    for (const r of [70, 80, 90, 100, 110]) { const y = yFor(r); g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, y, W, 1); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillText(r, SL + 6, y - 3); }
     const yA = yFor(band[1]), yB = yFor(band[0]);
     g.fillStyle = strict ? 'rgba(182,227,76,.14)' : 'rgba(56,208,224,.08)'; g.fillRect(0, yA, W, yB - yA);
     g.fillStyle = strict ? 'rgba(182,227,76,.55)' : 'rgba(56,208,224,.3)'; g.fillRect(0, yA, W, 1); g.fillRect(0, yB, W, 1);
@@ -2046,8 +2054,8 @@
     for (const e of SG.boom) { g.globalAlpha = Math.max(0, e.life); g.fillStyle = e.c; g.fillRect(e.x, e.y, px, px); }
     g.globalAlpha = 1;
     // shields + overdrive
-    g.fillStyle = '#ffffff'; g.fillText('SHIELD', 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < SG.shields ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
-    if (SG.od > 0) { g.fillStyle = '#ff4dff'; g.fillText(`OVERDRIVE ${Math.ceil(SG.od)}`, 6, H - 8 - px * 6); }
+    g.fillStyle = '#ffffff'; g.fillText('SHIELD', SL + 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < SG.shields ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(SL + 6 + px * 3 * 7 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
+    if (SG.od > 0) { g.fillStyle = '#ff4dff'; g.fillText(`OVERDRIVE ${Math.ceil(SG.od)}`, SL + 6, H - 8 - px * 6); }
     // pop-ups + scanlines
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
     for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .32) - a * px * 12 + (p.row || 0) * px * 6); }
