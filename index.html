@@ -329,7 +329,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 18 Dec v26 (Crypt fires only when a monster appears)';
+  const VERSION = 'Ride app 18 Dec v27 (Moto bike upgrades from coins)';
 
   // ---------- small helpers ----------
   const store = {
@@ -1054,18 +1054,63 @@
   const BZ = 1.25, FAR = 60;   // the bike's depth on the road, and how far ahead things appear
   function resetMoto() {
     Object.assign(MG, { lat: null, D: 0, pan: 0, items: [], riders: [], boss: null, bossBlock: -1, grip: 3, nitro: 0, regen: 0, hit: 0, wob: 0,
-      tC: 0, tH: 0, tR: 0, tBig: 0, clock: 0, climb: 0, lean: 0 });
+      tC: 0, tH: 0, tR: 0, tBig: 0, clock: 0, climb: 0, lean: 0, coins: 0, tier: 0, glowT: 0 });
+  }
+  // Bike upgrades: coins collected this ride unlock a better bike, automatically. Each one has a new look and a
+  // small perk (wider coin pick-up, more grip, longer nitro, a touch more speed). Power targets don't change.
+  const BIKES = [
+    { at: 0,    name: 'TRAIL 125',  col: '#3a8bff', mag: 0,   grip: 3, nitro: 10, spd: 1 },
+    { at: 50,   name: 'SPORT 300',  col: '#38d0e0', mag: .03, grip: 3, nitro: 10, spd: 1,    perk: 'WIDER PICK-UP' },
+    { at: 200,  name: 'STREET 600', col: '#fab219', mag: .03, grip: 4, nitro: 10, spd: 1,    perk: 'GRIP 4' },
+    { at: 500,  name: 'SUPERBIKE',  col: '#ff7a45', mag: .06, grip: 4, nitro: 12, spd: 1,    perk: 'NITRO 12 S' },
+    { at: 1000, name: 'GP PROTO',   col: '#b6e34c', mag: .06, grip: 5, nitro: 12, spd: 1.05, perk: 'GRIP 5 · +5% SPEED' },
+    { at: 1800, name: 'HYPERJET',   col: '#ffd23f', mag: .1,  grip: 5, nitro: 14, spd: 1.05, perk: 'COIN MAGNET · NITRO 14 S' }];
+  // Twin exhausts either side of the tyre; their flames (blue afterburners on the Hyperjet).
+  function drawUpgradesBack(g, k, flame, tier) {
+    g.fillStyle = '#4a4f58'; g.fillRect(-k * .34, -k * .3, k * .11, k * .13); g.fillRect(k * .23, -k * .3, k * .11, k * .13);
+    g.fillStyle = '#1a1d22'; g.fillRect(-k * .32, -k * .28, k * .07, k * .08); g.fillRect(k * .25, -k * .28, k * .07, k * .08);
+    if (!flame && tier < 5) return;
+    const big = flame === 'nitro', jet = tier >= 5;
+    const len = k * (big ? .16 + Math.random() * .14 : jet ? .1 + Math.random() * .08 : .05 + Math.random() * .05);
+    g.fillStyle = big ? ((performance.now() / 60 | 0) % 2 ? '#ff4dff' : '#ffffff') : jet ? ((performance.now() / 70 | 0) % 2 ? '#6fd8ff' : '#e8fbff') : '#fab219';
+    g.fillRect(-k * .32, -k * .2, k * .07, len); g.fillRect(k * .25, -k * .2, k * .07, len);
+  }
+  // Fairings (Sport 300+), rear wing (Superbike+), race stripe and winglets (GP Proto+).
+  function drawUpgradesBody(g, k, body, tier) {
+    g.fillStyle = body; g.beginPath(); g.moveTo(-k * .36, -k * .5); g.lineTo(-k * .24, -k * .5); g.lineTo(-k * .28, -k * .74); g.lineTo(-k * .38, -k * .66); g.fill();
+    g.beginPath(); g.moveTo(k * .36, -k * .5); g.lineTo(k * .24, -k * .5); g.lineTo(k * .28, -k * .74); g.lineTo(k * .38, -k * .66); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(-k * .35, -k * .62, k * .05, k * .08); g.fillRect(k * .3, -k * .62, k * .05, k * .08);   // fairing number boards
+    if (tier >= 3) {
+      g.fillStyle = '#1a1d22'; g.fillRect(-k * .2, -k * .66, k * .04, k * .12); g.fillRect(k * .16, -k * .66, k * .04, k * .12);   // wing struts
+      g.fillStyle = body; g.fillRect(-k * .4, -k * .71, k * .8, k * .06); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(-k * .4, -k * .66, k * .8, k * .015);
+    }
+    if (tier >= 4) {
+      g.fillStyle = '#ffffff'; g.fillRect(-k * .045, -k * .98, k * .09, k * .43);                    // race stripe
+      g.fillStyle = body; g.beginPath(); g.moveTo(-k * .48, -k * .8); g.lineTo(-k * .62, -k * .76); g.lineTo(-k * .48, -k * .72); g.fill();   // winglets
+      g.beginPath(); g.moveTo(k * .48, -k * .8); g.lineTo(k * .62, -k * .76); g.lineTo(k * .48, -k * .72); g.fill();
+    }
+  }
+  // Enough coins → the next bike, straight away: fanfare, burst of sparks in the new colour, the bike flashes white,
+  // grip topped up to the new bike's full grip.
+  function motoUpgrade(bp) {
+    const nx = BIKES[MG.tier + 1]; if (!nx || MG.coins < nx.at) return;
+    MG.tier++; MG.glowT = 2; MG.grip = nx.grip;
+    pop(`UPGRADE! ${nx.name}`, nx.col); pop(nx.perk, '#ffffff'); sfx('wep');
+    boom(bp.x, bp.y - bp.k * .6, nx.col, 40); boom(bp.x, bp.y - bp.k * .6, '#ffffff', 20);
+    log(`Moto: upgraded to ${nx.name} at ${MG.coins} coins`);
   }
   const RIDER_COLS = [['#38d0e0', '#e8ecf0'], ['#fab219', '#2b2f36'], ['#a78bfa', '#ffffff'], ['#ff7a45', '#111111']];
   // A rider seen from behind: tyre, tail light, body, helmet. k = size in px.
-  function drawRider(g, x, y, k, lean, body, helmet, glow, flame) {
+  function drawRider(g, x, y, k, lean, body, helmet, glow, flame, tier = 0) {
     g.save(); g.translate(x, y); g.rotate(lean);
     if (glow) { g.shadowColor = 'rgba(182,227,76,.9)'; g.shadowBlur = k * .35; }
-    if (flame) { const big = flame === 'nitro'; g.fillStyle = big ? ((performance.now() / 60 | 0) % 2 ? '#ff4dff' : '#ffffff') : '#fab219'; g.fillRect(k * .14, -k * .2, k * .1, k * (big ? .14 + Math.random() * .12 : .05 + Math.random() * .05)); }   // exhaust flicker
-    g.fillStyle = '#0c0c0c'; g.fillRect(-k * .12, -k * .42, k * .24, k * .42);                     // rear tyre
+    if (flame && tier < 2) { const big = flame === 'nitro'; g.fillStyle = big ? ((performance.now() / 60 | 0) % 2 ? '#ff4dff' : '#ffffff') : '#fab219'; g.fillRect(k * .14, -k * .2, k * .1, k * (big ? .14 + Math.random() * .12 : .05 + Math.random() * .05)); }   // exhaust flicker
+    if (tier >= 2) drawUpgradesBack(g, k, flame, tier);   // twin exhausts (and their flames) from Street 600 up
+    const tw = tier >= 3 ? .17 : .12; g.fillStyle = '#0c0c0c'; g.fillRect(-k * tw, -k * .42, k * tw * 2, k * .42);   // rear tyre (fatter from Superbike up)
     g.fillStyle = '#2b2f36'; g.fillRect(-k * .2, -k * .5, k * .4, k * .12);                          // mudguard
     g.fillStyle = '#ff3b3b'; g.fillRect(-k * .1, -k * .47, k * .2, k * .06);                         // tail light
     g.fillStyle = body; g.beginPath(); g.moveTo(-k * .3, -k * .55); g.lineTo(k * .3, -k * .55); g.lineTo(k * .22, -k * .98); g.lineTo(-k * .22, -k * .98); g.closePath(); g.fill();   // back
+    if (tier >= 1) drawUpgradesBody(g, k, body, tier);   // fairings, wing, stripe, winglets
     g.fillStyle = '#9aa3ad'; g.fillRect(-k * .48, -k * .86, k * .96, k * .05);                        // bars
     g.fillStyle = body; g.fillRect(-k * .46, -k * .9, k * .14, k * .1); g.fillRect(k * .32, -k * .9, k * .14, k * .1);   // gloves
     // hang off the bike into the corner: inside knee out, head further in than the bike
@@ -1089,8 +1134,8 @@
     const want = L(cad || 60), prevLat = MG.lat == null ? want : MG.lat;
     MG.lat = prevLat + (want - prevLat) * Math.min(1, dt * 4);
     if (running) MG.clock += dt;
-    const T = MG.clock, px = Math.max(2, Math.round(Math.min(W, H) / 120));
-    const spd = running ? (onP ? 16 : 11) * (MG.nitro > 0 ? 1.3 : 1) : 0;      // road units per second
+    const T = MG.clock, px = Math.max(2, Math.round(Math.min(W, H) / 120)), BK = BIKES[MG.tier];
+    const spd = running ? (onP ? 16 : 11) * (MG.nitro > 0 ? 1.3 : 1) * BK.spd : 0;      // road units per second
     const D0 = MG.D; MG.D += spd * dt;
     const curve = Math.sin(MG.D / 90) * .9 + Math.sin(MG.D / 37) * .35;
     // Lean into the corners: more lean for a tighter bend and more speed (up to about 35°), plus a little for
@@ -1134,12 +1179,12 @@
       MG.items = MG.items.filter(it => {
         const dzNow = it.z - MG.D, dzPrev = it.z - D0;
         if (dzPrev > BZ && dzNow <= BZ) {
-          const near = Math.abs(it.lat - MG.lat) < (it.kind === 'coin' ? .14 : it.kind === 'nitro' ? .2 : .16);
-          if (near && it.kind === 'coin') { addScore(10 * mult() * (MG.nitro > 0 ? 2 : 1)); boom(bikeP.x, bikeP.y - bikeP.k * .6, '#fab219', 3); return false; }
-          if (near && it.kind === 'nitro') { MG.nitro = 10; addScore(100, 'NITRO', '#ff4dff'); return false; }
+          const near = Math.abs(it.lat - MG.lat) < (it.kind === 'coin' ? .14 + BK.mag : it.kind === 'nitro' ? .2 + BK.mag : .16);
+          if (near && it.kind === 'coin') { addScore(10 * mult() * (MG.nitro > 0 ? 2 : 1)); boom(bikeP.x, bikeP.y - bikeP.k * .6, '#fab219', 3); MG.coins++; motoUpgrade(bikeP); return false; }
+          if (near && it.kind === 'nitro') { MG.nitro = BK.nitro; addScore(100, 'NITRO', '#ff4dff'); return false; }
           if (near) {
             MG.grip--; MG.hit = .5; MG.wob = .8; boom(bikeP.x, bikeP.y - bikeP.k * .3, it.kind === 'oil' ? '#6b7280' : '#ff7a45', 12);
-            if (MG.grip <= 0) { pop('SPUN OUT', '#ff5a5a'); R.streak = 0; MG.grip = 3; } else pop(it.kind === 'oil' ? 'OIL!' : 'CONE!', '#fab219');
+            if (MG.grip <= 0) { pop('SPUN OUT', '#ff5a5a'); R.streak = 0; MG.grip = BK.grip; } else pop(it.kind === 'oil' ? 'OIL!' : 'CONE!', '#fab219');
             return false;
           }
         }
@@ -1156,7 +1201,7 @@
         if (onP && inLane) B.gap -= dt; else B.gap = Math.min(B.max, B.gap + dt * .25);
         if (B.gap <= 0) { boom(bikeP.x, bikeP.y - bikeP.k, '#ff4d6d', 50); addScore(500, 'BOSS PASSED +500', '#b6e34c'); MG.boss = null; }
       }
-      if (inLane) { MG.regen += dt; if (MG.regen > 20 && MG.grip < 3) { MG.grip++; MG.regen = 0; pop('GRIP +1', '#b6e34c'); } }
+      if (inLane) { MG.regen += dt; if (MG.regen > 20 && MG.grip < BK.grip) { MG.grip++; MG.regen = 0; pop('GRIP +1', '#b6e34c'); } }
     }
     for (const e of SG.boom) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt * 1.4; }
     SG.boom = SG.boom.filter(e => e.life > 0);
@@ -1220,8 +1265,9 @@
     if (MG.nitro > 0 && running) { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; for (let i = 0; i < 14; i++) { const a = Math.random() * 6.3, r0 = Math.min(W, H) * (.25 + Math.random() * .2); g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * r0, hz + Math.sin(a) * r0 * .6); g.lineTo(W / 2 + Math.cos(a) * r0 * 1.8, hz + Math.sin(a) * r0 * 1.1); g.stroke(); } }
     // ---- your bike ----
     const wob = MG.wob > 0 ? Math.sin(now / 40) * .25 * MG.wob : 0;
-    const body = MG.hit > 0 && (now / 60 | 0) % 2 ? '#ff5a5a' : MG.nitro > 0 ? '#ff4dff' : '#3a8bff';
-    drawRider(g, bikeP.x, bikeP.y, bikeP.k, MG.lean + wob, body, onP && running ? '#b6e34c' : '#ffffff', onP && running, running && (MG.nitro > 0 ? 'nitro' : onP));
+    const body = MG.hit > 0 && (now / 60 | 0) % 2 ? '#ff5a5a' : MG.nitro > 0 ? '#ff4dff' : MG.glowT > 0 && (now / 90 | 0) % 2 ? '#ffffff' : BK.col;   // flashes white just after an upgrade
+    drawRider(g, bikeP.x, bikeP.y, bikeP.k, MG.lean + wob, body, onP && running ? '#b6e34c' : '#ffffff', (onP && running) || MG.glowT > 0, running && (MG.nitro > 0 ? 'nitro' : onP), MG.tier);
+    MG.glowT = Math.max(0, MG.glowT - dt);
     for (const e of SG.boom) { g.globalAlpha = Math.max(0, e.life); g.fillStyle = e.c; g.fillRect(e.x, e.y, px, px); }
     g.globalAlpha = 1;
     // ---- lane label, rpm edges, boss gap bar, grip, nitro ----
@@ -1234,8 +1280,13 @@
       g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(bx, by, bw, px * 2); g.fillStyle = '#ff4d6d'; g.fillRect(bx, by, bw * B.gap / B.max, px * 2);
       g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.fillText('GAP TO BOSS', W / 2, by - 4); g.textAlign = 'left';
     }
-    g.fillStyle = '#ffffff'; g.fillText('GRIP', SL + 6, H - 8); for (let i = 0; i < 3; i++) { g.fillStyle = i < MG.grip ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(SL + 6 + px * 3 * 5 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
+    g.fillStyle = '#ffffff'; g.fillText('GRIP', SL + 6, H - 8); for (let i = 0; i < BK.grip; i++) { g.fillStyle = i < MG.grip ? '#b6e34c' : 'rgba(255,255,255,.15)'; g.fillRect(SL + 6 + px * 3 * 5 + i * px * 4, H - 8 - px * 3, px * 3, px * 3); }
     if (MG.nitro > 0) { g.fillStyle = '#ff4dff'; g.fillText(`NITRO ${Math.ceil(MG.nitro)}`, SL + 6, H - 8 - px * 6); }
+    // your bike and the coins to the next one, bottom right
+    const nxB = BIKES[MG.tier + 1]; g.textAlign = 'right';
+    g.fillStyle = BK.col; g.fillText(BK.name, W - 6 - SR, H - 8);
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText(nxB ? `${nxB.at - MG.coins} COINS > ${nxB.name}` : 'TOP BIKE', W - 6 - SR, H - 8 - px * 6);
+    g.textAlign = 'left';
     // pop-ups
     pops = pops.filter(p => now - p.t < 1600); g.textAlign = 'center';
     for (const p of pops) { const a = (now - p.t) / 1600; g.globalAlpha = 1 - a; g.fillStyle = p.color; g.font = `${Math.max(9, px * 4)}px "Press Start 2P", monospace`; g.fillText(p.text, W / 2, popY(H, px, .3) - a * px * 12 + (p.row || 0) * px * 6); }
