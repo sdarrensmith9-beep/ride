@@ -329,7 +329,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 18 Dec v25 (Sideways mode keeps panels clear of the notch)';
+  const VERSION = 'Ride app 18 Dec v26 (Crypt fires only when a monster appears)';
 
   // ---------- small helpers ----------
   const store = {
@@ -1448,13 +1448,19 @@
       }
       // fire the current weapon at the nearest thing lined up in front of you (RAGE fires about twice as fast)
       const Wp = WEP[CG.wep], rate = Wp.rate * (CG.rage > 0 ? .45 : 1);
+      // Only fire when a monster has appeared: a live, awake foe (or the boss) within this weapon's reach.
+      // Otherwise the weapon stays loaded, so the first shot goes the moment one shows up.
+      const look = Wp.lob ? 16 : Wp.reach || CFAR * .85;
+      const seen = !!CG.boss || CG.foes.some(f => { const dz = f.z - CG.D; return f.hp > 0 && dz > 1.2 && dz < look && (!f.wake || CG.D > f.wake); });
+      const fire = onP && seen;
+      if (!seen) CG.tFire = Math.min(CG.tFire, rate);
       if (Wp.omega) {
         // charge (sound at halfway), fire the ball, it bursts about half a second later
-        if (onP && !CG.charged && CG.tFire > rate * .5) { CG.charged = true; sfx('charge'); }
-        if (onP && CG.tFire > rate) { CG.tFire = 0; CG.charged = false; CG.flash = .15; CG.kick = 1; sfx('omega'); CG.orb = { dz: 1.6, lat: CG.lat, t: 0 }; }
+        if (fire && !CG.charged && CG.tFire > rate * .5) { CG.charged = true; sfx('charge'); }
+        if (fire && CG.tFire > rate) { CG.tFire = 0; CG.charged = false; CG.flash = .15; CG.kick = 1; sfx('omega'); CG.orb = { dz: 1.6, lat: CG.lat, t: 0 }; }
       } else if (Wp.lob) {
         // grenade: lobbed at the nearest thing lined up (or 9 ahead if nothing is), lands where it will be, then bursts
-        if (onP && CG.tFire > rate) {
+        if (fire && CG.tFire > rate) {
           CG.tFire = 0; CG.kick = 1; sfx(Wp.snd);
           let best = null, bz = 16;
           for (const f of CG.foes) { const dz = f.z - CG.D; if (f.hp > 0 && dz > 2 && dz < bz && Math.abs(f.lat - CG.lat) < .45) { best = f; bz = dz; } }
@@ -1462,7 +1468,7 @@
           const T = .75, tz = best ? best.z - (best === CG.boss ? -spd * T : 1.5 * T) : CG.D + 9 + spd * T;
           CG.nades.push({ z0: CG.D + 1.4, tz, lat0: CG.lat, lat1: best ? best.lat : CG.lat, t: 0, T });
         }
-      } else if (onP && CG.tFire > rate) {
+      } else if (fire && CG.tFire > rate) {
         CG.tFire = 0; CG.flash = .08; CG.kick = 1; sfx(Wp.snd);
         let best = null, bz = 1e9;
         const reach = Wp.reach || CFAR * .85;   // the chainsaw only reaches things right in front of you
