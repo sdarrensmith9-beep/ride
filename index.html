@@ -329,7 +329,7 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
-  const VERSION = 'Ride app 15 Dec v23 (Crypt hands + random crates + grenades; Gel run maze)';
+  const VERSION = 'Ride app 18 Dec v24 (Gel run fills wide screens; screen-size log fixed)';
 
   // ---------- small helpers ----------
   const store = {
@@ -1001,8 +1001,18 @@
   }
   // Screen: 'auto' follows the phone; 'rotate'/'flip' turn the ride screen sideways while the phone reports portrait.
   let ORIENT = store.get('orient', 'auto');
+  // Screen vs page vs ride-screen size and the safe-area insets in px (read off a probe element, since CSS
+  // variables holding env() don't resolve), so the log shows how much of the screen the browser gives the page.
+  function screenInfo() {
+    let p = $('saProbe');
+    if (!p) { p = document.createElement('div'); p.id = 'saProbe'; p.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)'; document.body.appendChild(p); }
+    const cs = getComputedStyle(p), v = k => Math.round(parseFloat(cs[k]) || 0), rd = $('ride');
+    return `Screen ${screen.width}x${screen.height}, page ${innerWidth}x${innerHeight}, ride ${rd.clientWidth}x${rd.clientHeight}, game ${$('cv').clientWidth}x${$('cv').clientHeight}, safe L${v('paddingLeft')} R${v('paddingRight')} T${v('paddingTop')} B${v('paddingBottom')}, orientation ${(screen.orientation && screen.orientation.type) || orientation}`;
+  }
+  let lastDims = '';
   function layoutRide() {
     const el = $('ride'), w = innerWidth, h = innerHeight, rot = ORIENT !== 'auto' && h > w;
+    if (!el.hidden && `${w}x${h}` !== lastDims) { lastDims = `${w}x${h}`; setTimeout(() => log(screenInfo()), 400); }
     const root = document.documentElement.style; root.setProperty('--vw', w + 'px'); root.setProperty('--vh', h + 'px'); root.setProperty('--rh', (rot ? w : h) + 'px');
     root.setProperty('--rm', Math.min(w, h) + 'px');
     el.classList.toggle('rot', rot); el.classList.toggle('flip', rot && ORIENT === 'flip');
@@ -1810,20 +1820,22 @@
     // ---- layout: fit the maze under the top panels; turn it on its side when the screen is tall ----
     const top = HUDB + px * 3, avW = W - 12, avH = Math.max(60, H - px * 14 - top), trans = avH > avW * 1.15;
     const cols = trans ? MROWS : MCOLS, rows = trans ? MCOLS : MROWS;
-    const ts = Math.min(avW / cols, avH / rows), ox = (W - cols * ts) / 2, oy = top + (avH - rows * ts) / 2;
-    const S = (c, r) => trans ? [ox + (r + .5) * ts, oy + (c + .5) * ts] : [ox + (c + .5) * ts, oy + (r + .5) * ts];
+    // Tiles stretch (up to 2.3× wide, 1.7× tall) so the maze fills a phone screen edge to edge; sprites use ts.
+    const ts = Math.min(avW / cols, avH / rows), tw = Math.min(avW / cols, ts * 2.3), th = Math.min(avH / rows, ts * 1.7);
+    const ox = (W - cols * tw) / 2, oy = top + (avH - rows * th) / 2;
+    const S = (c, r) => trans ? [ox + (r + .5) * tw, oy + (c + .5) * th] : [ox + (c + .5) * tw, oy + (r + .5) * th];
     const SD = (dc, dr) => trans ? [dr, dc] : [dc, dr];
     g.fillStyle = '#04050c'; g.fillRect(0, 0, W, H);
     // walls are drawn once into an off-screen picture (glow is slow on phones), then copied each frame
-    const key = [W, H, ts, ox, oy, trans].join('|');
+    const key = [W, H, tw, th, ox, oy, trans].join('|');
     if (!MZ.cache || MZ.cache.key !== key) {
       const dpr = Math.min(2, devicePixelRatio || 1), oc = document.createElement('canvas'); oc.width = Math.round(W * dpr); oc.height = Math.round(H * dpr);
       const o = oc.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0);
       for (let r = 0; r < MROWS; r++) for (let c = 0; c < MCOLS; c++) {
         const [x, y] = S(c, r);
-        if (MAZE[r][c] === 'H') { o.fillStyle = 'rgba(167,139,250,.08)'; o.fillRect(x - ts / 2, y - ts / 2, ts, ts); }
+        if (MAZE[r][c] === 'H') { o.fillStyle = 'rgba(167,139,250,.08)'; o.fillRect(x - tw / 2, y - th / 2, tw, th); }
         if (!mwall(c, r)) continue;
-        o.fillStyle = '#0b1230'; o.fillRect(x - ts / 2, y - ts / 2, ts + .5, ts + .5);
+        o.fillStyle = '#0b1230'; o.fillRect(x - tw / 2, y - th / 2, tw + .5, th + .5);
       }
       o.strokeStyle = '#4d7cff'; o.lineWidth = Math.max(1.5, ts * .09); o.shadowColor = '#4d7cff'; o.shadowBlur = ts * .35; o.beginPath();
       const ins = ts * .14;
@@ -1831,13 +1843,13 @@
         if (!mwall(c, r)) continue; const [x, y] = S(c, r);
         for (const [dc, dr] of MDIRS) {
           if (mwall(c + dc, r + dr)) continue; const [sx, sy] = SD(dc, dr);
-          const ex = x + sx * (ts / 2 - ins), ey = y + sy * (ts / 2 - ins);
-          if (sx) { o.moveTo(ex, y - ts / 2); o.lineTo(ex, y + ts / 2); } else { o.moveTo(x - ts / 2, ey); o.lineTo(x + ts / 2, ey); }
+          const ex = x + sx * (tw / 2 - ins), ey = y + sy * (th / 2 - ins);
+          if (sx) { o.moveTo(ex, y - th / 2); o.lineTo(ex, y + th / 2); } else { o.moveTo(x - tw / 2, ey); o.lineTo(x + tw / 2, ey); }
         }
       }
       o.stroke(); o.shadowBlur = 0;
       o.strokeStyle = '#ff7ab8'; o.lineWidth = Math.max(1.5, ts * .08); o.beginPath();   // the pen's gate
-      for (const c of [9, 10, 11]) { const [x1, y1] = S(c, 4.5); const [sx, sy] = SD(0, 1); if (sy) { o.moveTo(x1 - ts / 2, y1); o.lineTo(x1 + ts / 2, y1); } else { o.moveTo(x1, y1 - ts / 2); o.lineTo(x1, y1 + ts / 2); } }
+      for (const c of [9, 10, 11]) { const [x1, y1] = S(c, 4.5); const [sx, sy] = SD(0, 1); if (sy) { o.moveTo(x1 - tw / 2, y1); o.lineTo(x1 + tw / 2, y1); } else { o.moveTo(x1, y1 - th / 2); o.lineTo(x1, y1 + th / 2); } }
       o.stroke();
       MZ.cache = { key, oc };
     }
@@ -2123,8 +2135,7 @@
   // this logs what happened plus the screen vs page size, to see how much room the browser keeps for itself.
   function goFull() {
     const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
-    const ins = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || '0';
-    log(`Screen ${screen.width}x${screen.height}, page ${innerWidth}x${innerHeight}, safe L ${ins('--sal')} R ${ins('--sar')} T ${ins('--sat')} B ${ins('--sab')}, full screen ${rq ? 'offered' : 'not offered'}`);
+    log(`${screenInfo()}, full screen ${rq ? 'offered' : 'not offered'}`);
     if (!rq || document.fullscreenElement || document.webkitFullscreenElement) return;
     try { const p = rq.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(() => log('Full screen on.'), e => log(`Full screen refused: ${e.message}`)); } catch (e) { log(`Full screen refused: ${e.message}`); }
   }
